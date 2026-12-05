@@ -2,6 +2,8 @@ package wal
 
 import (
 	"fmt"
+	"path/filepath"
+	"testing"
 
 	"github.com/Laksharajjha/fluxd/internal/codec"
 )
@@ -16,4 +18,10 @@ func makeRecord(gi, seq int) codec.Record {
 // recordKey produces a comparable key for a record (used for set membership).
 func recordKey(rec codec.Record) string {
 	return fmt.Sprintf("%x:%s", byte(rec.OpType), rec.Payload)
+}
+
+func tempWALPath(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	return filepath.Join(dir, "wal.log")
 }
