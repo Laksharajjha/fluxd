@@ -127,3 +127,11 @@ func (rc *respConn) sendCommand(args ...string) error {
 	}
 	return rc.writer.Flush()
 }
+
+func (rc *respConn) readResponse() (string, error) {
+	line, err := rc.reader.ReadString('\n')
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
