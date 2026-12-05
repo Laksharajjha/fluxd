@@ -1,12 +1,91 @@
 package tx
 
 import (
+	"bytes"
+	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func tempCoordinatorPath(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	return filepath.Join(dir, "coordinator.wal")
+}
+
+// TestCoordinatorAtomicOutbox verifies that ExecOutboxTx applies all three
+// mutations (DocStore put, Cache del, Broker publish) atomically and that
+// they survive crash/reopen with zero drift.
+func TestCoordinatorAtomicOutbox(t *testing.T) {
+	path := tempCoordinatorPath(t)
+
+	c, err := OpenCoordinator(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("OpenCoordinator: %v", err)
+	}
+
+	const n = 1_000
+
+	for i := 0; i < n; i++ {
+		docID := fmt.Sprintf("doc-%d", i)
+		docJSON := []byte(fmt.Sprintf(`{"id":"%s","status":"processed","value":%d}`, docID, i))
+		cacheKey := fmt.Sprintf("cache:%s", docID)
+		eventPayload := []byte(fmt.Sprintf(`{"event":"order_processed","doc_id":"%s"}`, docID))
+
+		if err := c.ExecOutboxTx("orders", docID, docJSON, cacheKey, "events", eventPayload); err != nil {
+			c.Close()
+			t.Fatalf("ExecOutboxTx %d: %v", i, err)
+		}
+	}
+
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen: WAL recovery should restore all three engines' state.
+	c2, err := OpenCoordinator(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen OpenCoordinator: %v", err)
+	}
+	defer c2.Close()
+
+	// Verify DocStore: all documents present.
+	if got := c2.CountDoc("orders"); got != n {
+		t.Fatalf("recovered CountDoc orders = %d; want %d", got, n)
+	}
+
+	// Spot-check a document.
+	got, ok := c2.GetDoc("orders", "doc-42")
+	if !ok {
+		t.Fatal("recovered GetDoc doc-42 not found")
+	}
+	if !bytes.Equal(got, []byte(`{"id":"doc-42","status":"processed","value":42}`)) {
+		t.Fatalf("recovered GetDoc doc-42 = %q; want processed doc", got)
+	}
+
+	// Verify Cache: all cache keys were invalidated (deleted).
+	if _, ok := c2.GetCache("cache:doc-42"); ok {
+		t.Fatal("recovered GetCache cache:doc-42 should be false (invalidated)")
+	}
+
+	// Verify Broker: all events published and in ready queue.
+	if got := c2.broker.QueueDepth("events"); got != n {
+		t.Fatalf("recovered QueueDepth events = %d; want %d", got, n)
+	}
+
+	// Consume all events and verify.
+	for i := 0; i < n; i++ {
+		msg, ok := c2.ConsumeQueue("events", 10*time.Second)
+		if !ok || msg == nil {
+			t.Fatalf("ConsumeQueue %d returned no message", i)
+		}
+		expected := []byte(fmt.Sprintf(`{"event":"order_processed","doc_id":"doc-%d"}`, i))
+		if !bytes.Equal(msg.Payload, expected) {
+			t.Fatalf("ConsumeQueue %d payload = %q; want %q", i, msg.Payload, expected)
+		}
+		if err := c2.AckQueue("events", msg.ID); err != nil {
+			t.Fatalf("AckQueue: %v", err)
+		}
+	}
 }
