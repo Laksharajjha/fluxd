@@ -566,3 +566,46 @@ func TestRESPSPipeline(t *testing.T) {
 		t.Fatalf("pipeline INFO = %q; want fluxd_stats", val)
 	}
 }
+
+// TestRESPConcurrentConnections runs multiple concurrent connections with -race.
+func TestRESPConcurrentConnections(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	const conns = 16
+	const opsPerConn = 100
+
+	var wg sync.WaitGroup
+	var errCount atomic.Int32
+
+	for c := 0; c < conns; c++ {
+		wg.Add(1)
+		go func(c int) {
+			defer wg.Done()
+			conn := newRespConn(t, srv.Addr())
+			defer conn.close()
+
+			for i := 0; i < opsPerConn; i++ {
+				key := fmt.Sprintf("c%d-%d", c, i)
+				if _, err := conn.sendAndReadSimple("SET", key, fmt.Sprintf("val-%d", i)); err != nil {
+					errCount.Add(1)
+					return
+				}
+				if _, err := conn.sendAndReadSimple("GET", key); err != nil {
+					errCount.Add(1)
+					return
+				}
+			}
+		}(c)
+	}
+
+	wg.Wait()
+	if errCount.Load() != 0 {
+		t.Fatalf("%d errors during concurrent connections", errCount.Load())
+	}
+}
