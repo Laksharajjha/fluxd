@@ -3,6 +3,7 @@ package wal
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -85,5 +86,86 @@ func TestWALAppendAndRecover(t *testing.T) {
 	defer w3.Close()
 	if len(w3.Records) != n+1 {
 		t.Fatalf("expected %d records after append, got %d", n+1, len(w3.Records))
+	}
+}
+
+// TestWALRecoverTornTail writes 5 valid records, closes the WAL, appends 7
+// garbage bytes to the file to simulate a power-loss crash, reopens the WAL,
+// and confirms the 5 valid records recover cleanly and a 6th record can be
+// appended and recovered afterward.
+func TestWALRecoverTornTail(t *testing.T) {
+	path := tempWALPath(t)
+
+	// Write 5 valid records and close (flushes everything to disk).
+	const validCount = 5
+	w, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	for i := 0; i < validCount; i++ {
+		if err := w.Append(makeRecord(0, i)); err != nil {
+			w.Close()
+			t.Fatalf("Append(%d): %v", i, err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Simulate a torn crash write: append 7 garbage bytes that cannot form a
+	// complete frame.  Layout: length=5, op=1, then only 2 bytes remain but a
+	// 5-byte payload + 4-byte CRC is required -> io.ErrUnexpectedEOF on replay.
+	// We append (not overwrite) so the 5 valid records stay intact.
+	garbage := []byte{0x05, 0x00, 0x00, 0x00, 0x01, 0xaa, 0xbb}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatalf("OpenFile append garbage: %v", err)
+	}
+	if _, err := f.Write(garbage); err != nil {
+		f.Close()
+		t.Fatalf("Write garbage: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close garbage file: %v", err)
+	}
+
+	// Reopen: self-healing recovery should truncate the 7 garbage bytes and
+	// recover the 5 valid records cleanly instead of failing startup.
+	w2, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen after torn tail: %v", err)
+	}
+	defer w2.Close()
+
+	if len(w2.Records) != validCount {
+		t.Fatalf("expected %d recovered records after healing, got %d", validCount, len(w2.Records))
+	}
+	for i, rec := range w2.Records {
+		want := makeRecord(0, i)
+		if rec.OpType != want.OpType || !bytes.Equal(rec.Payload, want.Payload) {
+			t.Fatalf("record %d mismatch after heal", i)
+		}
+	}
+
+	// A 6th record appended after healing must be durable and recoverable.
+	if err := w2.Append(makeRecord(0, validCount)); err != nil {
+		t.Fatalf("Append 6th after heal: %v", err)
+	}
+	if err := w2.Close(); err != nil {
+		t.Fatalf("Close after heal: %v", err)
+	}
+
+	w3, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("final reopen: %v", err)
+	}
+	defer w3.Close()
+	if len(w3.Records) != validCount+1 {
+		t.Fatalf("expected %d records after append, got %d", validCount+1, len(w3.Records))
+	}
+	last := w3.Records[validCount]
+	want := makeRecord(0, validCount)
+	if last.OpType != want.OpType || !bytes.Equal(last.Payload, want.Payload) {
+		t.Fatalf("6th record mismatch: got %+v, want %+v", last, want)
 	}
 }
