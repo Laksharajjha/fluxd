@@ -59,3 +59,50 @@ func TestBrokerPublishConsumeAck(t *testing.T) {
 		t.Fatal("Inflight count should be 0 after Ack")
 	}
 }
+
+// TestBrokerLeaseTimeoutRedelivery verifies that an unacked message is
+// re-queued after its visibility lease expires.
+func TestBrokerLeaseTimeoutRedelivery(t *testing.T) {
+	path := tempBrokerPath(t)
+	b, err := NewBroker(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewBroker: %v", err)
+	}
+	defer b.Close()
+
+	// Start the reaper with a very short interval so it fires quickly.
+	b.StartReaper(5 * time.Millisecond)
+
+	msgID, err := b.Publish("orders", []byte("lease-test"))
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	// Consume with a very short lease (10ms).
+	msg, ok := b.Consume("orders", 10*time.Millisecond)
+	if !ok || msg == nil {
+		t.Fatal("Consume returned no message")
+	}
+	if msg.ID != msgID {
+		t.Fatalf("Consume msgID = %s; want %s", msg.ID, msgID)
+	}
+
+	// Wait for the lease to expire and the reaper to re-queue.
+	time.Sleep(100 * time.Millisecond)
+
+	// The message should be back in ready. Consume increments attempts to 2.
+	msg2, ok := b.Consume("orders", 10*time.Second)
+	if !ok || msg2 == nil {
+		t.Fatal("Consume after lease expiry should return the re-queued message")
+	}
+	if msg2.ID != msgID {
+		t.Fatalf("Redelivered msgID = %s; want %s", msg2.ID, msgID)
+	}
+	if msg2.Attempts != 2 {
+		t.Fatalf("Redelivered attempts = %d; want 2", msg2.Attempts)
+	}
+
+	if err := b.Ack("orders", msgID); err != nil {
+		t.Fatalf("Ack: %v", err)
+	}
+}
