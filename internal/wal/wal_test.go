@@ -247,3 +247,19 @@ func TestWALConcurrentAppends(t *testing.T) {
 		}
 	}
 }
+
+// TestWALOpenEmptyFile verifies that opening a brand-new (empty) WAL succeeds
+// and returns zero records with a clean EOF during replay.
+func TestWALOpenEmptyFile(t *testing.T) {
+	path := tempWALPath(t)
+	w, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("Open empty: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close empty: %v", err)
+	}
+	if len(w.Records) != 0 {
+		t.Fatalf("expected 0 records on empty WAL, got %d", len(w.Records))
+	}
+}
