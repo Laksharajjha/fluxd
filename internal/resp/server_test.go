@@ -50,3 +50,7 @@ func (m *mockHandler) GetDoc(table, id string) ([]byte, bool) {
 	m.calls.Add(1)
 	return m.c.GetDoc(table, id)
 }
+func (m *mockHandler) QueryDoc(table, field, value string) ([][]byte, error) {
+	m.calls.Add(1)
+	return m.c.QueryDoc(table, field, value)
+}
