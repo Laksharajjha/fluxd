@@ -492,3 +492,77 @@ func TestRESPInfo(t *testing.T) {
 		t.Fatalf("INFO = %q; want fluxd_stats", val)
 	}
 }
+
+// TestRESPSPipeline verifies pipelined commands over a single connection.
+func TestRESPSPipeline(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	// Send 5 pipelined commands.
+	cmds := [][]string{
+		{"PING"},
+		{"SET", "pipe-key", "pipe-val"},
+		{"GET", "pipe-key"},
+		{"INCR", "pipe-counter"},
+		{"INFO"},
+	}
+	for _, cmd := range cmds {
+		if err := conn.sendCommand(cmd...); err != nil {
+			t.Fatalf("pipeline send %v: %v", cmd, err)
+		}
+	}
+
+	// Read 5 responses.
+	// PING
+	resp, err := conn.readResponse()
+	if err != nil {
+		t.Fatalf("pipeline PING: %v", err)
+	}
+	if resp != "+PONG" {
+		t.Fatalf("pipeline PING = %q; want +PONG", resp)
+	}
+
+	// SET
+	resp, err = conn.readResponse()
+	if err != nil {
+		t.Fatalf("pipeline SET: %v", err)
+	}
+	if resp != "+OK" {
+		t.Fatalf("pipeline SET = %q; want +OK", resp)
+	}
+
+	// GET
+	val, err := conn.readBulk()
+	if err != nil {
+		t.Fatalf("pipeline GET bulk: %v", err)
+	}
+	if val != "pipe-val" {
+		t.Fatalf("pipeline GET bulk = %q; want pipe-val", val)
+	}
+
+	// INCR
+	resp, err = conn.readResponse()
+	if err != nil {
+		t.Fatalf("pipeline INCR: %v", err)
+	}
+	if resp != ":1" {
+		t.Fatalf("pipeline INCR = %q; want :1", resp)
+	}
+
+	// INFO
+	val, err = conn.readBulk()
+	if err != nil {
+		t.Fatalf("pipeline INFO bulk: %v", err)
+	}
+	if !strings.Contains(val, "fluxd_stats") {
+		t.Fatalf("pipeline INFO = %q; want fluxd_stats", val)
+	}
+}
