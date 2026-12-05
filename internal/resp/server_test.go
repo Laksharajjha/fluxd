@@ -25,3 +25,8 @@ func newMockHandler(t *testing.T) *mockHandler {
 	t.Cleanup(func() { c.Close() })
 	return &mockHandler{c: c}
 }
+
+func (m *mockHandler) SetCache(key string, val []byte, ttl time.Duration) error {
+	m.calls.Add(1)
+	return m.c.SetCache(key, val, ttl)
+}
