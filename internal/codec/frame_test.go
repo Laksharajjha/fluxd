@@ -2,6 +2,7 @@ package codec
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 )
 
@@ -40,5 +41,49 @@ func TestFrameRoundTrip(t *testing.T) {
 				t.Fatalf("Payload mismatch: got %q, want %q", decoded.Payload, orig.Payload)
 			}
 		})
+	}
+}
+
+// TestFrameSingleBitCorruption verifies that flipping a single bit anywhere in
+// the OpType or payload region causes Decode to return ErrCorruptFrame.
+func TestFrameSingleBitCorruption(t *testing.T) {
+	orig := Frame{OpType: OpQueuePub, Payload: []byte("hello world")}
+	encoded := Encode(orig)
+
+	// Flip a bit in the payload (byte offset 4 [op] + 3 = index 7 of frame).
+	corrupted := append([]byte(nil), encoded...)
+	payloadIdx := headerSize + opTypeSize + 3
+	corrupted[payloadIdx] ^= 0x01
+
+	if _, err := Decode(bytes.NewReader(corrupted)); err != nil {
+		if !errors.Is(err, ErrCorruptFrame) {
+			t.Fatalf("expected ErrCorruptFrame, got %v", err)
+		}
+	} else {
+		t.Fatal("expected ErrCorruptFrame for payload bit flip, got nil")
+	}
+
+	// Flip a bit in the OpType byte (offset 4).
+	corrupted[2] = encoded[2] // reset payload
+	corrupted = append([]byte(nil), encoded...)
+	corrupted[headerSize] ^= 0x01
+	if _, err := Decode(bytes.NewReader(corrupted)); err != nil {
+		if !errors.Is(err, ErrCorruptFrame) {
+			t.Fatalf("expected ErrCorruptFrame, got %v", err)
+		}
+	} else {
+		t.Fatal("expected ErrCorruptFrame for OpType bit flip, got nil")
+	}
+
+	// Flip a bit in the stored CRC itself (last 4 bytes).
+	corrupted = append([]byte(nil), encoded...)
+	crcIdx := len(corrupted) - 1
+	corrupted[crcIdx] ^= 0x01
+	if _, err := Decode(bytes.NewReader(corrupted)); err != nil {
+		if !errors.Is(err, ErrCorruptFrame) {
+			t.Fatalf("expected ErrCorruptFrame, got %v", err)
+		}
+	} else {
+		t.Fatal("expected ErrCorruptFrame for CRC bit flip, got nil")
 	}
 }
