@@ -1,11 +1,18 @@
 # Build outputs
-/bin/
+bin/
 /fluxd
 /bench
 
 # Runtime data (WAL files)
-/data/
+data/
 *.wal
+
+# Web frontend dependencies & build outputs
+web/node_modules/
+web/dist/
+web/.next/
+web/out/
+web/*.tsbuildinfo
 
 # OS / editor noise
 .DS_Store
