@@ -42,3 +42,7 @@ func (m *mockHandler) IncrCache(key string, delta int64) (int64, error) {
 	m.calls.Add(1)
 	return m.c.IncrCache(key, delta)
 }
+func (m *mockHandler) PutDoc(table, id string, jsonDoc []byte) error {
+	m.calls.Add(1)
+	return m.c.PutDoc(table, id, jsonDoc)
+}
