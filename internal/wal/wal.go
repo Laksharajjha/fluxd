@@ -44,3 +44,12 @@ package wal
 import (
 
 )
+
+const (
+	// bufSize is the bufio.Writer capacity: 256 KB.
+	bufSize = 256 * 1024
+
+	// flushThreshold triggers an immediate flush once buffered bytes exceed
+	// 128 KB, so large bursts do not sit unflushed indefinitely.
+	flushThreshold = 128 * 1024
+)
