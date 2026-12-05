@@ -12,7 +12,9 @@
 package codec
 
 import (
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 )
 
 // maxFrameSize is the largest payload we will ever allocate for a single
@@ -62,3 +64,49 @@ const opTypeSize = 1
 
 // crcSize is the 4-byte trailing checksum.
 const crcSize = 4
+
+// Encode serializes f into its canonical binary wire form.
+//
+// Layout (byte offsets, 0-based):
+//
+//	[0:4]   PayloadLen  little-endian uint32 == len(Payload)
+//	[4:5]   OpType      1 byte
+//	[5:5+N] Payload     N bytes
+//	[5+N:9+N] CRC32     IEEE crc32 over bytes [4:5+N] (OpType+Payload)
+//
+// The CRC deliberately excludes the length header so that a length-field
+// corruption is detectable independently of the payload checksum.
+func Encode(f Frame) []byte {
+	// 4 (len) + 1 (op) + N (payload) + 4 (crc)
+	return AppendEncode(make([]byte, 0, EncodedLen(f)), f)
+}
+
+// EncodedLen returns the exact number of bytes Encode(f) produces.
+func EncodedLen(f Frame) int {
+	return headerSize + opTypeSize + len(f.Payload) + crcSize
+}
+
+// AppendEncode appends the canonical encoding of f to dst and returns the
+// extended slice.  It performs no allocation when dst has enough spare
+// capacity, which lets hot paths (e.g. WAL.Append) reuse one scratch buffer
+// instead of allocating a fresh frame per record.  The layout is identical to
+// Encode.
+func AppendEncode(dst []byte, f Frame) []byte {
+	payloadLen := len(f.Payload)
+	start := len(dst)
+
+	// [0:4] PayloadLen, little-endian.
+	dst = binary.LittleEndian.AppendUint32(dst, uint32(payloadLen))
+
+	// [4:5] OpType.
+	dst = append(dst, byte(f.OpType))
+
+	// [5:5+N] Payload.
+	dst = append(dst, f.Payload...)
+
+	// [5+N:9+N] CRC32 IEEE over OpType+Payload (bytes [4:5+N] of this frame).
+	crc := crc32.ChecksumIEEE(dst[start+headerSize:])
+	dst = binary.LittleEndian.AppendUint32(dst, crc)
+
+	return dst
+}
