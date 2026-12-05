@@ -2,7 +2,9 @@ package resp
 
 import (
 	"bufio"
+	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -111,4 +113,17 @@ func newRespConn(t *testing.T, addr string) *respConn {
 
 func (rc *respConn) close() {
 	rc.conn.Close()
+}
+
+func (rc *respConn) sendCommand(args ...string) error {
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("*%d\r\n", len(args)))
+	for _, arg := range args {
+		sb.WriteString(fmt.Sprintf("$%d\r\n%s\r\n", len(arg), arg))
+	}
+	_, err := rc.writer.WriteString(sb.String())
+	if err != nil {
+		return err
+	}
+	return rc.writer.Flush()
 }
