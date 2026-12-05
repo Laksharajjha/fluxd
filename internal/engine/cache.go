@@ -38,6 +38,7 @@
 package engine
 
 import (
+	"sync"
 	"time"
 
 )
@@ -60,4 +61,10 @@ const (
 type cacheEntry struct {
 	value     []byte
 	expiresAt int64 // absolute unix nanos; 0 = no expiry
+}
+
+// shard is one lock-striped partition of the cache.
+type shard struct {
+	mu   sync.RWMutex
+	items map[string]cacheEntry
 }
