@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // encodeCmd encodes one RESP2 command array.
@@ -68,5 +69,28 @@ func TestRESPPipelineArenaReuse(t *testing.T) {
 		if got != val(i) {
 			t.Fatalf("GET k%d corrupted: len=%d want len=%d", i, len(got), len(val(i)))
 		}
+	}
+}
+
+// TestRESPFragmentedCommand delivers one command byte-by-byte-ish across
+// several TCP writes.  The parser must block for the rest of the command and
+// the reply must still be flushed promptly (no stall waiting for more input).
+func TestRESPFragmentedCommand(t *testing.T) {
+	srv := startTestServer(t)
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	raw := encodeCmd("ping")
+	for _, chunk := range []string{raw[:1], raw[1:5], raw[5:9], raw[9:]} {
+		if _, err := conn.conn.Write([]byte(chunk)); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	_ = conn.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	resp, err := conn.readResponse()
+	if err != nil || resp != "+PONG" {
+		t.Fatalf("fragmented PING = %q, %v; want +PONG", resp, err)
 	}
 }
