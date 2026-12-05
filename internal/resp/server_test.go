@@ -38,3 +38,7 @@ func (m *mockHandler) DelCache(key string) error {
 	m.calls.Add(1)
 	return m.c.DelCache(key)
 }
+func (m *mockHandler) IncrCache(key string, delta int64) (int64, error) {
+	m.calls.Add(1)
+	return m.c.IncrCache(key, delta)
+}
