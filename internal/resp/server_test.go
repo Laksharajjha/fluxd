@@ -467,3 +467,28 @@ func TestRESPTxExec(t *testing.T) {
 		t.Fatalf("TX.EXEC = %q; want +OK", resp)
 	}
 }
+
+// TestRESPInfo verifies INFO command.
+func TestRESPInfo(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	if err := conn.sendCommand("INFO"); err != nil {
+		t.Fatalf("INFO send: %v", err)
+	}
+	val, err := conn.readBulk()
+	if err != nil {
+		t.Fatalf("INFO bulk: %v", err)
+	}
+	if !strings.Contains(val, "fluxd_stats") {
+		t.Fatalf("INFO = %q; want fluxd_stats", val)
+	}
+}
