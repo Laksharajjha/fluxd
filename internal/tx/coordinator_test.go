@@ -89,3 +89,50 @@ func TestCoordinatorAtomicOutbox(t *testing.T) {
 		}
 	}
 }
+
+// TestCoordinatorCounters verifies atomic operation counters.
+func TestCoordinatorCounters(t *testing.T) {
+	path := tempCoordinatorPath(t)
+	c, err := OpenCoordinator(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("OpenCoordinator: %v", err)
+	}
+
+	// Perform a mix of operations.
+	if err := c.SetCache("k1", []byte("v1"), 0); err != nil {
+		t.Fatalf("SetCache: %v", err)
+	}
+	if _, err := c.IncrCache("counter", 1); err != nil {
+		t.Fatalf("IncrCache: %v", err)
+	}
+	if err := c.PutDoc("tbl", "id1", []byte(`{"a":1}`)); err != nil {
+		t.Fatalf("PutDoc: %v", err)
+	}
+	if _, err := c.PublishQueue("q1", []byte("evt")); err != nil {
+		t.Fatalf("PublishQueue: %v", err)
+	}
+	if err := c.ExecOutboxTx("tbl", "id2", []byte(`{"a":2}`), "cache:k2", "q2", []byte("evt2")); err != nil {
+		t.Fatalf("ExecOutboxTx: %v", err)
+	}
+
+	stats := c.Stats()
+	if stats["tx"] != 1 {
+		t.Fatalf("stats tx = %d; want 1", stats["tx"])
+	}
+	if stats["cache"] != 3 { // SetCache + IncrCache + Del in ExecOutboxTx
+		t.Fatalf("stats cache = %d; want 3", stats["cache"])
+	}
+	if stats["db"] != 2 { // PutDoc + Put in ExecOutboxTx
+		t.Fatalf("stats db = %d; want 2", stats["db"])
+	}
+	if stats["queue"] != 2 { // PublishQueue + Publish in ExecOutboxTx
+		t.Fatalf("stats queue = %d; want 2", stats["queue"])
+	}
+	if stats["total"] != 5 {
+		t.Fatalf("stats total = %d; want 5", stats["total"])
+	}
+
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
