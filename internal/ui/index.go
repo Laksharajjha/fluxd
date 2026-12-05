@@ -24,3 +24,6 @@ import _ "embed"
 
 //go:embed index.html
 var IndexHTML string
+
+// IndexPath returns the virtual path of the embedded console.
+const IndexPath = "/"
