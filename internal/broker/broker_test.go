@@ -2,6 +2,7 @@ package broker
 
 import (
 	"bytes"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -163,5 +164,55 @@ func TestBrokerNackDLQ(t *testing.T) {
 	}
 	if b.DLQCount("orders") != 1 {
 		t.Fatalf("DLQCount = %d; want 1", b.DLQCount("orders"))
+	}
+}
+
+// TestBrokerWALRecovery persists messages, closes broker, reopens, and
+// verifies all messages are recovered.
+func TestBrokerWALRecovery(t *testing.T) {
+	path := tempBrokerPath(t)
+
+	const n = 100
+
+	b1, err := NewBroker(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewBroker: %v", err)
+	}
+	var msgIDs []string
+	for i := 0; i < n; i++ {
+		id, err := b1.Publish("orders", []byte(fmt.Sprintf("msg-%d", i)))
+		if err != nil {
+			b1.Close()
+			t.Fatalf("Publish %d: %v", i, err)
+		}
+		msgIDs = append(msgIDs, id)
+	}
+	if err := b1.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen: WAL recovery should restore all ready messages.
+	b2, err := NewBroker(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen NewBroker: %v", err)
+	}
+	defer b2.Close()
+
+	if b2.QueueDepth("orders") != n {
+		t.Fatalf("recovered QueueDepth = %d; want %d", b2.QueueDepth("orders"), n)
+	}
+
+	// Consume all and verify order.
+	for i := 0; i < n; i++ {
+		msg, ok := b2.Consume("orders", 10*time.Second)
+		if !ok || msg == nil {
+			t.Fatalf("Consume %d returned no message", i)
+		}
+		if string(msg.Payload) != fmt.Sprintf("msg-%d", i) {
+			t.Fatalf("Consume %d payload = %q; want %q", i, msg.Payload, fmt.Sprintf("msg-%d", i))
+		}
+		if err := b2.Ack("orders", msg.ID); err != nil {
+			t.Fatalf("Ack: %v", err)
+		}
 	}
 }
