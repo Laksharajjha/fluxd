@@ -201,3 +201,49 @@ func TestRESPPing(t *testing.T) {
 		t.Fatalf("PING = %q; want +PONG", resp)
 	}
 }
+
+// TestRESPConfigGet verifies CONFIG GET: unknown params return an empty
+// array (*0, never the null array *-1), and the params redis-benchmark
+// probes (save, appendonly) return a key/value pair so it starts without
+// warnings.
+func TestRESPConfigGet(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	resp, err := conn.sendAndReadSimple("CONFIG", "GET", "no-such-param")
+	if err != nil {
+		t.Fatalf("CONFIG GET unknown: %v", err)
+	}
+	if resp != "*0" {
+		t.Fatalf("CONFIG GET unknown = %q; want *0", resp)
+	}
+
+	for _, tc := range []struct{ param, want string }{
+		{"save", ""},
+		{"appendonly", "no"},
+	} {
+		resp, err := conn.sendAndReadSimple("CONFIG", "GET", tc.param)
+		if err != nil {
+			t.Fatalf("CONFIG GET %s: %v", tc.param, err)
+		}
+		if resp != "*2" {
+			t.Fatalf("CONFIG GET %s header = %q; want *2", tc.param, resp)
+		}
+		key, err := conn.readBulk()
+		if err != nil || key != tc.param {
+			t.Fatalf("CONFIG GET %s key = %q, %v", tc.param, key, err)
+		}
+		val, err := conn.readBulk()
+		if err != nil || val != tc.want {
+			t.Fatalf("CONFIG GET %s val = %q, %v; want %q", tc.param, val, err, tc.want)
+		}
+	}
+}
