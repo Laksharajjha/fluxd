@@ -46,3 +46,10 @@ type execRequest struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 }
+
+// execResponse is the shape returned by POST /api/exec.
+type execResponse struct {
+	OK    bool   `json:"ok"`
+	Data  string `json:"data,omitempty"`
+	Error string `json:"error,omitempty"`
+}
