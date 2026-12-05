@@ -47,6 +47,7 @@
 package broker
 
 import (
+	"sync"
 
 )
 
@@ -61,4 +62,12 @@ type Message struct {
 	Payload    []byte
 	Attempts   int
 	LeaseUntil int64 // unix nanos; 0 = not leased (ready)
+}
+
+// Queue is one named queue with its own lock, ready FIFO, inflight map, and DLQ.
+type Queue struct {
+	mu      sync.Mutex
+	ready   []*Message
+	inflight map[string]*Message // msgID -> message
+	dlq     []*Message
 }
