@@ -318,3 +318,63 @@ func TestRESPSetGetDelIncr(t *testing.T) {
 		t.Fatalf("DEL = %q; want :1", resp)
 	}
 }
+
+// TestRESPDocStore verifies docstore commands over RESP2.
+func TestRESPDocStore(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	// DB.PUT
+	doc := `{"id":"item-1","sku":"ABC","price":42}`
+	if err := conn.sendCommand("DB.PUT", "catalog", "item-1", doc); err != nil {
+		t.Fatalf("DB.PUT send: %v", err)
+	}
+	resp, err := conn.readResponse()
+	if err != nil {
+		t.Fatalf("DB.PUT: %v", err)
+	}
+	if resp != "+OK" {
+		t.Fatalf("DB.PUT = %q; want +OK", resp)
+	}
+
+	// DB.GET
+	if err := conn.sendCommand("DB.GET", "catalog", "item-1"); err != nil {
+		t.Fatalf("DB.GET send: %v", err)
+	}
+	val, err := conn.readBulk()
+	if err != nil {
+		t.Fatalf("DB.GET bulk: %v", err)
+	}
+	if val != doc {
+		t.Fatalf("DB.GET bulk = %q; want %q", val, doc)
+	}
+
+	// DB.QUERY
+	if err := conn.sendCommand("DB.QUERY", "catalog", "sku", "ABC"); err != nil {
+		t.Fatalf("DB.QUERY send: %v", err)
+	}
+	header, err := conn.readResponse()
+	if err != nil {
+		t.Fatalf("DB.QUERY header: %v", err)
+	}
+	if header != "*1" {
+		t.Fatalf("DB.QUERY header = %q; want *1", header)
+	}
+	val, err = conn.readBulk()
+	if err != nil {
+		t.Fatalf("DB.QUERY item bulk: %v", err)
+	}
+	if val != doc {
+		t.Fatalf("DB.QUERY item = %q; want %q", val, doc)
+	}
+
+	// COUNT is not a RESP command, skip.
+}
