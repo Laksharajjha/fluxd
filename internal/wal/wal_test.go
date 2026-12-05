@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -167,5 +168,82 @@ func TestWALRecoverTornTail(t *testing.T) {
 	want := makeRecord(0, validCount)
 	if last.OpType != want.OpType || !bytes.Equal(last.Payload, want.Payload) {
 		t.Fatalf("6th record mismatch: got %+v, want %+v", last, want)
+	}
+}
+
+// TestWALConcurrentAppends runs 32 concurrent goroutines writing 1,000
+// records each (32,000 total) and verifies 100% recovery after reopen.
+// Run with: go test -race -run TestWALConcurrentAppends ./internal/wal
+func TestWALConcurrentAppends(t *testing.T) {
+	path := tempWALPath(t)
+
+	const (
+		goroutines   = 32
+		perGoroutine = 1_000
+		total        = goroutines * perGoroutine
+	)
+
+	w, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	appendErr := make(chan error, goroutines)
+
+	for gi := 0; gi < goroutines; gi++ {
+		wg.Add(1)
+		go func(gi int) {
+			defer wg.Done()
+			for seq := 0; seq < perGoroutine; seq++ {
+				if err := w.Append(makeRecord(gi, seq)); err != nil {
+					appendErr <- err
+					return
+				}
+			}
+		}(gi)
+	}
+
+	wg.Wait()
+	close(appendErr)
+	for err := range appendErr {
+		if err != nil {
+			w.Close()
+			t.Fatalf("concurrent Append: %v", err)
+		}
+	}
+
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen and verify every record was recovered exactly once.
+	w2, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen Open: %v", err)
+	}
+	defer w2.Close()
+
+	if len(w2.Records) != total {
+		t.Fatalf("expected %d recovered records, got %d", total, len(w2.Records))
+	}
+
+	seen := make(map[string]bool, total)
+	for _, rec := range w2.Records {
+		key := recordKey(rec)
+		if seen[key] {
+			t.Fatalf("duplicate record recovered: %s", key)
+		}
+		seen[key] = true
+	}
+
+	// Confirm every expected record is present.
+	for gi := 0; gi < goroutines; gi++ {
+		for seq := 0; seq < perGoroutine; seq++ {
+			key := recordKey(makeRecord(gi, seq))
+			if !seen[key] {
+				t.Fatalf("missing record: g%d-%d", gi, seq)
+			}
+		}
 	}
 }
