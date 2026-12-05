@@ -42,7 +42,11 @@
 package wal
 
 import (
+	"bufio"
+	"os"
+	"sync"
 
+	"github.com/Laksharajjha/fluxd/internal/codec"
 )
 
 const (
@@ -53,3 +57,28 @@ const (
 	// 128 KB, so large bursts do not sit unflushed indefinitely.
 	flushThreshold = 128 * 1024
 )
+
+// WAL is an append-only, crash-safe log of codec.Record frames.
+type WAL struct {
+	mu      sync.Mutex
+	file    *os.File
+	buf     *bufio.Writer
+	path    string
+
+	// validOffset is the byte offset just after the last fully-valid frame.
+	// It is the resume point for appends and the truncation target during
+	// crash recovery.
+	validOffset int64
+
+	// syncOnFlush, when true, calls file.Sync() (fsync) on every background
+	// flush for full durability.  Defaults to false (page-cache only).
+	syncOnFlush bool
+
+	done   chan struct{}   // closed by Close to stop the flusher goroutine
+	once   sync.Once       // guarantees Close runs once
+	closed bool            // set once Close begins
+
+	// Replay support.  Open replays every valid frame from byte 0.
+	Records   []codec.Record                    // replayed records, in order
+	ReplayFunc func(codec.Record) error          // optional per-record replay callback
+}
