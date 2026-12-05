@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time")
 
@@ -224,4 +226,130 @@ func TestDocWALRecovery(t *testing.T) {
 	if !ok || string(got) != `{"id":"doc-42","category":"cat-2","active":true}` {
 		t.Fatalf("recovered Get doc-42 = %q, %v; want doc-42 cat-2 active=true, true", got, ok)
 	}
+}
+
+// TestDocConcurrentWritesAndQueries runs 32 goroutines concurrently writing
+// and querying across tables with -race.
+func TestDocConcurrentWritesAndQueries(t *testing.T) {
+	path := tempStorePath(t)
+
+	const (
+		goroutines = 32
+		opsPer     = 3_000 // ~96k total operations
+		keyspace   = 2_000
+	)
+
+	s, err := NewDocStore(path, 1*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewDocStore: %v", err)
+	}
+
+	// Sentinel written before the concurrent phase must survive recovery.
+	if err := s.Put("meta", "sentinel", []byte(`{"role":"anchor"}`)); err != nil {
+		s.Close()
+		t.Fatalf("Put sentinel: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	var errCount atomic.Int32
+
+	for gi := 0; gi < goroutines; gi++ {
+		wg.Add(1)
+		go func(gi int) {
+			defer wg.Done()
+			rng := newLockedRand(int64(gi)*1000000 + time.Now().UnixNano())
+			tables := []string{"orders", "users", "products"}
+			for i := 0; i < opsPer; i++ {
+				table := tables[rng.intn(len(tables))]
+				id := fmt.Sprintf("id-%d", rng.intn(keyspace))
+				switch rng.intn(4) {
+				case 0: // Put
+					doc := fmt.Sprintf(`{"table":"%s","id":"%s","g":%d,"seq":%d}`, table, id, gi, i)
+					if err := s.Put(table, id, []byte(doc)); err != nil {
+						errCount.Add(1)
+						return
+					}
+				case 1: // Get
+					s.Get(table, id)
+				case 2: // Query
+					s.Query(table, "table", table)
+				case 3: // Count
+					s.Count(table)
+				}
+			}
+		}(gi)
+	}
+
+	wg.Wait()
+	if errCount.Load() != 0 {
+		s.Close()
+		t.Fatalf("%d errors during concurrent operations", errCount.Load())
+	}
+
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen and verify sentinel survived recovery.
+	s2, err := NewDocStore(path, 1*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen NewDocStore: %v", err)
+	}
+	defer s2.Close()
+
+	got, ok := s2.Get("meta", "sentinel")
+	if !ok || string(got) != `{"role":"anchor"}` {
+		t.Fatalf("recovered Get sentinel = %q, %v; want anchor doc, true", got, ok)
+	}
+	if s2.Count("orders") == 0 && s2.Count("users") == 0 && s2.Count("products") == 0 {
+		t.Fatal("expected documents to be recovered after concurrent phase")
+	}
+}
+
+// TestDocInvalidJSON verifies Put rejects non-object JSON.
+func TestDocInvalidJSON(t *testing.T) {
+	path := tempStorePath(t)
+	s, err := NewDocStore(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewDocStore: %v", err)
+	}
+	defer s.Close()
+
+	if err := s.Put("t", "id1", []byte(`not json`)); err == nil {
+		t.Fatal("expected error for invalid JSON")
+	}
+	if err := s.Put("t", "id2", []byte(`[1,2,3]`)); err == nil {
+		t.Fatal("expected error for JSON array")
+	}
+	if err := s.Put("t", "id3", []byte(`null`)); err == nil {
+		t.Fatal("expected error for JSON null")
+	}
+	if _, ok := s.Get("t", "id1"); ok {
+		t.Fatal("failed put should not create a document")
+	}
+}
+
+// lockedRand is a tiny per-goroutine xorshift RNG to avoid global-source
+// contention during the concurrency test.
+type lockedRand struct {
+	mu    sync.Mutex
+	state uint64
+}
+
+func newLockedRand(seed int64) *lockedRand {
+	state := uint64(seed)
+	if state == 0 {
+		state = 1
+	}
+	return &lockedRand{state: state}
+}
+
+func (r *lockedRand) intn(n int) int {
+	r.mu.Lock()
+	r.state ^= r.state << 13
+	r.state ^= r.state >> 7
+	r.state ^= r.state << 17
+	v := r.state
+	r.mu.Unlock()
+	return int(v % uint64(n))
 }
