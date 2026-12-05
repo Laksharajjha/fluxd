@@ -108,3 +108,7 @@ func newRespConn(t *testing.T, addr string) *respConn {
 		writer: bufio.NewWriterSize(conn, 64*1024),
 	}
 }
+
+func (rc *respConn) close() {
+	rc.conn.Close()
+}
