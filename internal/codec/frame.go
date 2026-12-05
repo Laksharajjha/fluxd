@@ -53,3 +53,6 @@ var ErrCorruptFrame = errors.New("corrupt frame: crc32 mismatch")
 // payload larger than maxFrameSize.  This guards against OOM from torn crash
 // writes that corrupt the length field.
 var ErrFrameTooLarge = errors.New("frame too large: exceeds maxFrameSize")
+
+// headerSize is the fixed 4-byte length prefix of every frame.
+const headerSize = 4
