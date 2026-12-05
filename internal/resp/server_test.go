@@ -378,3 +378,65 @@ func TestRESPDocStore(t *testing.T) {
 
 	// COUNT is not a RESP command, skip.
 }
+
+// TestRESPBroker verifies broker commands over RESP2.
+func TestRESPBroker(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	// Q.PUB
+	if err := conn.sendCommand("Q.PUB", "orders", "order-payload"); err != nil {
+		t.Fatalf("Q.PUB send: %v", err)
+	}
+	msgID, err := conn.readBulk()
+	if err != nil {
+		t.Fatalf("Q.PUB bulk: %v", err)
+	}
+	if msgID == "" {
+		t.Fatal("Q.PUB returned empty msgID")
+	}
+
+	// Q.CONSUME
+	if err := conn.sendCommand("Q.CONSUME", "orders", "5000"); err != nil {
+		t.Fatalf("Q.CONSUME send: %v", err)
+	}
+	header, err := conn.readResponse()
+	if err != nil {
+		t.Fatalf("Q.CONSUME header: %v", err)
+	}
+	if header != "*3" {
+		t.Fatalf("Q.CONSUME header = %q; want *3", header)
+	}
+	id, _ := conn.readBulk()
+	payload, _ := conn.readBulk()
+	attempts, _ := conn.readResponse()
+	if id != msgID {
+		t.Fatalf("Q.CONSUME id = %q; want %q", id, msgID)
+	}
+	if payload != "order-payload" {
+		t.Fatalf("Q.CONSUME payload = %q; want order-payload", payload)
+	}
+	if attempts != ":1" {
+		t.Fatalf("Q.CONSUME attempts = %q; want :1", attempts)
+	}
+
+	// Q.ACK
+	if err := conn.sendCommand("Q.ACK", "orders", msgID); err != nil {
+		t.Fatalf("Q.ACK send: %v", err)
+	}
+	resp, err := conn.readResponse()
+	if err != nil {
+		t.Fatalf("Q.ACK: %v", err)
+	}
+	if resp != "+OK" {
+		t.Fatalf("Q.ACK = %q; want +OK", resp)
+	}
+}
