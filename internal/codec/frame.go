@@ -31,3 +31,10 @@ const (
 	OpQueueAck OpType = 0x05 // acknowledge a consumed queue message
 	OpTxCommit OpType = 0x06 // commit a multi-key transaction
 )
+
+// Frame is a single wire message.  PayloadLen is derived from len(Payload)
+// during Encode and verified during Decode.
+type Frame struct {
+	OpType  OpType
+	Payload []byte
+}
