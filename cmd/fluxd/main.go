@@ -40,3 +40,9 @@ type queueStats struct {
 	Inflight int `json:"inflight"`
 	DLQ     int `json:"dlq"`
 }
+
+// execRequest is the shape accepted by POST /api/exec.
+type execRequest struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+}
