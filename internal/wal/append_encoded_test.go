@@ -2,6 +2,7 @@ package wal
 
 import (
 	"bytes"
+	"path/filepath"
 	"testing"
 
 	"github.com/Laksharajjha/fluxd/internal/codec"
@@ -53,4 +54,14 @@ func TestWALAppendEncodedAndPooledAppend(t *testing.T) {
 			t.Fatalf("record %d mismatch", i)
 		}
 	}
+}
+
+// TestWALOpenCreatesParentDirs verifies Open auto-creates missing parents.
+func TestWALOpenCreatesParentDirs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a", "b", "c", "wal.log")
+	w, err := Open(path, 0)
+	if err != nil {
+		t.Fatalf("Open with missing parents: %v", err)
+	}
+	w.Close()
 }
