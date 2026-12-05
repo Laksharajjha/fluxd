@@ -440,3 +440,30 @@ func TestRESPBroker(t *testing.T) {
 		t.Fatalf("Q.ACK = %q; want +OK", resp)
 	}
 }
+
+// TestRESPTxExec verifies the outbox transaction command over RESP2.
+func TestRESPTxExec(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	doc := `{"id":"order-1","status":"paid"}`
+	event := `{"event":"order_paid","order_id":"order-1"}`
+	if err := conn.sendCommand("TX.EXEC", "orders", "order-1", doc, "cache:order-1", "events", event); err != nil {
+		t.Fatalf("TX.EXEC send: %v", err)
+	}
+	resp, err := conn.readResponse()
+	if err != nil {
+		t.Fatalf("TX.EXEC: %v", err)
+	}
+	if resp != "+OK" {
+		t.Fatalf("TX.EXEC = %q; want +OK", resp)
+	}
+}
