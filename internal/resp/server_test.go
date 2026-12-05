@@ -171,3 +171,11 @@ func ioReadFull(r *bufio.Reader, buf []byte) (int, error) {
 	}
 	return total, nil
 }
+
+// sendAndReadSimple sends a command and reads one line response.
+func (rc *respConn) sendAndReadSimple(args ...string) (string, error) {
+	if err := rc.sendCommand(args...); err != nil {
+		return "", err
+	}
+	return rc.readResponse()
+}
