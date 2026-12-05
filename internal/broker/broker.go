@@ -53,3 +53,12 @@ import (
 // maxAttempts is the number of delivery attempts before a message is moved
 // to the dead-letter queue.
 const maxAttempts = 3
+
+// Message is a single queue message.
+type Message struct {
+	ID         string
+	Queue      string
+	Payload    []byte
+	Attempts   int
+	LeaseUntil int64 // unix nanos; 0 = not leased (ready)
+}
