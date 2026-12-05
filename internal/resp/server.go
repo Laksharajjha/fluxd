@@ -48,5 +48,30 @@
 package resp
 
 import (
+	"time"
 
+	"github.com/Laksharajjha/fluxd/internal/broker"
 )
+
+// CommandHandler is implemented by the Coordinator to dispatch commands.
+//
+// Aliasing contract: []byte arguments (values, documents, payloads) alias a
+// per-connection buffer that is reused for the next command.  They are only
+// valid for the duration of the call; implementations must copy any bytes
+// they retain.  (The cache, docstore, and broker all do.)
+type CommandHandler interface {
+	SetCache(key string, val []byte, ttl time.Duration) error
+	GetCache(key string) ([]byte, bool)
+	DelCache(key string) error
+	IncrCache(key string, delta int64) (int64, error)
+	PutDoc(table, id string, jsonDoc []byte) error
+	GetDoc(table, id string) ([]byte, bool)
+	QueryDoc(table, field, value string) ([][]byte, error)
+	CountDoc(table string) int
+	PublishQueue(queue string, payload []byte) (string, error)
+	ConsumeQueue(queue string, visibilityTimeout time.Duration) (*broker.Message, bool)
+	AckQueue(queue, msgID string) error
+	NackQueue(queue, msgID string) error
+	ExecOutboxTx(table, docID string, docJSON []byte, invalidateCacheKey, publishQueue string, eventPayload []byte) error
+	Stats() map[string]uint64
+}
