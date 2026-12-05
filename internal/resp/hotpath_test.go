@@ -146,3 +146,18 @@ func TestRESPHalfCloseFlushesPipeline(t *testing.T) {
 		t.Fatalf("got %d PONGs after half-close; want %d", got, n)
 	}
 }
+
+// TestParseInt covers the allocation-free integer parser.
+func TestParseInt(t *testing.T) {
+	for in, want := range map[string]int{"0": 0, "7": 7, "123": 123, "-1": -1} {
+		got, err := parseInt([]byte(in))
+		if err != nil || got != want {
+			t.Fatalf("parseInt(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "-", "1a", "99999999999"} {
+		if _, err := parseInt([]byte(bad)); err == nil {
+			t.Fatalf("parseInt(%q) succeeded; want error", bad)
+		}
+	}
+}
