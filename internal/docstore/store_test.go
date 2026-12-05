@@ -166,3 +166,62 @@ func TestDocUpdateRemovesStaleIndex(t *testing.T) {
 		t.Fatalf("Get ord_1 after update = %q, %v; want shipped doc, true", got, ok)
 	}
 }
+
+// TestDocWALRecovery persists 5,000 documents, closes WAL, reopens into a
+// fresh DocStore, and verifies Count and Query results match 100%.
+func TestDocWALRecovery(t *testing.T) {
+	path := tempStorePath(t)
+
+	const n = 5_000
+
+	s1, err := NewDocStore(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewDocStore: %v", err)
+	}
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("doc-%d", i)
+		doc := fmt.Sprintf(`{"id":"%s","category":"cat-%d","active":%t}`, id, i%10, i%2 == 0)
+		if err := s1.Put("catalog", id, []byte(doc)); err != nil {
+			s1.Close()
+			t.Fatalf("Put catalog/%s: %v", id, err)
+		}
+	}
+	if err := s1.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen into a fresh DocStore; recovery must rebuild everything.
+	s2, err := NewDocStore(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen NewDocStore: %v", err)
+	}
+	defer s2.Close()
+
+	if got := s2.Count("catalog"); got != n {
+		t.Fatalf("recovered Count catalog = %d; want %d", got, n)
+	}
+
+	// Query by category: cat-3 has exactly n/10 docs.
+	cat3, err := s2.Query("catalog", "category", "cat-3")
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if len(cat3) != n/10 {
+		t.Fatalf("recovered Query category=cat-3 = %d docs; want %d", len(cat3), n/10)
+	}
+
+	// Query by active: active=true has exactly n/2 docs.
+	active, err := s2.Query("catalog", "active", "true")
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if len(active) != n/2 {
+		t.Fatalf("recovered Query active=true = %d docs; want %d", len(active), n/2)
+	}
+
+	// Spot-check a specific doc.
+	got, ok := s2.Get("catalog", "doc-42")
+	if !ok || string(got) != `{"id":"doc-42","category":"cat-2","active":true}` {
+		t.Fatalf("recovered Get doc-42 = %q, %v; want doc-42 cat-2 active=true, true", got, ok)
+	}
+}
