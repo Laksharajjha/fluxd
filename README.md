@@ -2,7 +2,7 @@
 
 Single-binary unified Document Store, Message Broker, and TTL Cache in Go with zero external dependencies.
 
-- **Interactive Architecture Explorer:** [<YOUR_VERCEL_URL>](<YOUR_VERCEL_URL>)
+- **Interactive Architecture Explorer:** [https://fluxd-chi.vercel.app](https://fluxd-chi.vercel.app)
 - **Install:** `go install github.com/Laksharajjha/fluxd/cmd/fluxd@latest`
 
 ---
