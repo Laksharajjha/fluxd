@@ -65,3 +65,15 @@ func TestWALOpenCreatesParentDirs(t *testing.T) {
 	}
 	w.Close()
 }
+
+// TestWALAppendEncodedAfterClose verifies the closed check on the new path.
+func TestWALAppendEncodedAfterClose(t *testing.T) {
+	w, err := Open(tempWALPath(t), 0)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	w.Close()
+	if err := w.AppendEncoded(codec.Encode(makeRecord(0, 0))); err == nil {
+		t.Fatalf("AppendEncoded after Close succeeded; want error")
+	}
+}
