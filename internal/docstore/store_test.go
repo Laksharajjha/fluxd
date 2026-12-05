@@ -113,3 +113,56 @@ func TestDocPutGetAndQuery(t *testing.T) {
 		t.Fatalf("Count empty table = %d; want 0", got)
 	}
 }
+
+// TestDocUpdateRemovesStaleIndex inserts ord_1 with {"status":"pending"},
+// updates ord_1 to {"status":"shipped"}, and proves pending returns 0 results
+// while shipped returns ord_1 (no index ghosts).
+func TestDocUpdateRemovesStaleIndex(t *testing.T) {
+	path := tempStorePath(t)
+	s, err := NewDocStore(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewDocStore: %v", err)
+	}
+	defer s.Close()
+
+	if err := s.Put("orders", "ord_1", []byte(`{"status":"pending"}`)); err != nil {
+		t.Fatalf("Put pending: %v", err)
+	}
+
+	pending, err := s.Query("orders", "status", "pending")
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if len(pending) != 1 || string(pending[0]) != `{"status":"pending"}` {
+		t.Fatalf("Query pending before update = %q; want [ord_1 pending doc]", pending)
+	}
+
+	// Update the same docID to a different status.
+	if err := s.Put("orders", "ord_1", []byte(`{"status":"shipped"}`)); err != nil {
+		t.Fatalf("Put shipped: %v", err)
+	}
+
+	// The old value must no longer be indexed (no ghost).
+	pending, err = s.Query("orders", "status", "pending")
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("Query pending after update = %d docs; want 0 (index ghost)", len(pending))
+	}
+
+	// The new value must be indexed.
+	shipped, err := s.Query("orders", "status", "shipped")
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if len(shipped) != 1 || string(shipped[0]) != `{"status":"shipped"}` {
+		t.Fatalf("Query shipped after update = %q; want [ord_1 shipped doc]", shipped)
+	}
+
+	// Get must return the latest doc.
+	got, ok := s.Get("orders", "ord_1")
+	if !ok || !bytes.Equal(got, []byte(`{"status":"shipped"}`)) {
+		t.Fatalf("Get ord_1 after update = %q, %v; want shipped doc, true", got, ok)
+	}
+}
