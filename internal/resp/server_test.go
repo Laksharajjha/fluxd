@@ -95,3 +95,16 @@ type respConn struct {
 	reader *bufio.Reader
 	writer *bufio.Writer
 }
+
+func newRespConn(t *testing.T, addr string) *respConn {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	return &respConn{
+		conn:   conn,
+		reader: bufio.NewReaderSize(conn, 64*1024),
+		writer: bufio.NewWriterSize(conn, 64*1024),
+	}
+}
