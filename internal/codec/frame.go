@@ -15,6 +15,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
+	"io"
 )
 
 // maxFrameSize is the largest payload we will ever allocate for a single
@@ -109,4 +110,82 @@ func AppendEncode(dst []byte, f Frame) []byte {
 	dst = binary.LittleEndian.AppendUint32(dst, crc)
 
 	return dst
+}
+
+// Decode reads exactly one frame from r using io.ReadFull.
+//
+// Read semantics:
+//   - Clean end-of-stream (no bytes left) returns io.EOF.
+//   - A partial read (stream cut off mid-frame) returns io.ErrUnexpectedEOF.
+//   - A length header larger than maxFrameSize returns ErrFrameTooLarge before
+//     any allocation, preventing OOM from torn crash writes.
+//   - A CRC mismatch returns ErrCorruptFrame.
+//
+// The caller is expected to loop, calling Decode repeatedly until io.EOF, to
+// drain a stream of back-to-back frames.
+func Decode(r io.Reader) (Frame, error) {
+	var f Frame
+
+	// ----- [0:4] Read the 4-byte PayloadLen header. -----
+	// io.ReadFull guarantees we either get all 4 bytes or an error:
+	//   io.EOF          -> clean end of stream, no partial frame.
+	//   io.ErrUnexpectedEOF -> stream cut off mid-header (torn write).
+	var lenBuf [headerSize]byte
+	if _, err := io.ReadFull(r, lenBuf[:]); err != nil {
+		return f, err
+	}
+	payloadLen := binary.LittleEndian.Uint32(lenBuf[:])
+
+	// ----- OOM guard: refuse absurd lengths before allocating. -----
+	// A crash that leaves garbage in the length field must not let us
+	// allocate gigabytes.  Reject anything over maxFrameSize up front.
+	if payloadLen > maxFrameSize {
+		return f, ErrFrameTooLarge
+	}
+
+	// ----- From here on, a frame has been started. -----
+	// Once the length header is successfully read, the stream is mid-frame.
+	// Any end-of-stream from this point is a torn/truncated write, so we
+	// convert io.ReadFull's "EOF with zero bytes read" into
+	// io.ErrUnexpectedEOF.  (A clean EOF is still reported by the first
+	// length-header read above, when no frame was started at all.)
+	readRest := func(buf []byte) error {
+		if _, err := io.ReadFull(r, buf); err != nil {
+			if errors.Is(err, io.EOF) {
+				return io.ErrUnexpectedEOF
+			}
+			return err
+		}
+		return nil
+	}
+
+	// ----- [4:5] Read the 1-byte OpType. -----
+	var opBuf [opTypeSize]byte
+	if err := readRest(opBuf[:]); err != nil {
+		return f, err
+	}
+	f.OpType = OpType(opBuf[0])
+
+	// ----- [5:5+N] Read the payload. -----
+	payload := make([]byte, payloadLen)
+	if err := readRest(payload); err != nil {
+		return f, err
+	}
+	f.Payload = payload
+
+	// ----- [5+N:9+N] Read and verify the trailing CRC32. -----
+	var crcBuf [crcSize]byte
+	if err := readRest(crcBuf[:]); err != nil {
+		return f, err
+	}
+	expectedCRC := binary.LittleEndian.Uint32(crcBuf[:])
+
+	// Recompute CRC over exactly OpType+Payload (bytes [4:5+N] of the frame).
+	// Compare against the stored value; any bit flip -> ErrCorruptFrame.
+	actualCRC := crc32.ChecksumIEEE(append(opBuf[:], payload...))
+	if actualCRC != expectedCRC {
+		return f, ErrCorruptFrame
+	}
+
+	return f, nil
 }
