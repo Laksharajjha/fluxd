@@ -38,3 +38,7 @@ type Frame struct {
 	OpType  OpType
 	Payload []byte
 }
+
+// Record is an alias for Frame, used by the WAL layer to name a single
+// durable log entry.  Record and Frame are interchangeable.
+type Record = Frame
