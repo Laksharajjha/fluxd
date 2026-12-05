@@ -12,6 +12,7 @@
 package codec
 
 import (
+	"errors"
 )
 
 // maxFrameSize is the largest payload we will ever allocate for a single
@@ -42,3 +43,8 @@ type Frame struct {
 // Record is an alias for Frame, used by the WAL layer to name a single
 // durable log entry.  Record and Frame are interchangeable.
 type Record = Frame
+
+// ErrCorruptFrame is returned when the trailing CRC32 does not match the
+// [OpType + Payload] bytes, i.e. the frame was written incompletely or a bit
+// flipped in transit / on disk.
+var ErrCorruptFrame = errors.New("corrupt frame: crc32 mismatch")
