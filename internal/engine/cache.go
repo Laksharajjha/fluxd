@@ -55,3 +55,9 @@ const (
 	// reaperSample is the maximum number of keys sampled per shard per run.
 	reaperSample = 20
 )
+
+// cacheEntry is a single in-memory cache item.
+type cacheEntry struct {
+	value     []byte
+	expiresAt int64 // absolute unix nanos; 0 = no expiry
+}
