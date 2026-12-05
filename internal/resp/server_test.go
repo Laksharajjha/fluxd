@@ -30,3 +30,7 @@ func (m *mockHandler) SetCache(key string, val []byte, ttl time.Duration) error 
 	m.calls.Add(1)
 	return m.c.SetCache(key, val, ttl)
 }
+func (m *mockHandler) GetCache(key string) ([]byte, bool) {
+	m.calls.Add(1)
+	return m.c.GetCache(key)
+}
