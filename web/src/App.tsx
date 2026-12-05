@@ -20,23 +20,37 @@ export const App: React.FC = () => {
           <TradeoffsMatrix />
         </main>
         <footer className="border-t border-[#222226] bg-[#0B0B0B] py-8">
-          <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 font-mono text-xs text-[#71717A] sm:flex-row sm:items-center sm:px-6">
-            <div>
-              <span className="font-semibold text-[#E4E4E7]">fluxd</span> · Go 1.25 standard library
-              only · RESP2 + HTTP + CRC32 WAL
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 font-mono text-xs text-[#71717A] sm:px-6">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <span className="font-semibold text-[#E4E4E7]">fluxd</span> · Go 1.25 standard library
+                only · RESP2 + HTTP + CRC32 WAL · MIT License
+              </div>
+              <div className="flex items-center gap-4">
+                <a
+                  href="https://github.com/Laksharajjha/fluxd/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#A1A1AA] transition-colors hover:text-[#F5B700]"
+                >
+                  MIT LICENSE
+                </a>
+                <a
+                  href="https://github.com/Laksharajjha/fluxd"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#A1A1AA] transition-colors hover:text-[#F5B700]"
+                >
+                  github.com/Laksharajjha/fluxd
+                </a>
+                <a href="#top" className="text-[#71717A] transition-colors hover:text-[#F4F4F6]">
+                  Back to top
+                </a>
+              </div>
             </div>
-            <div className="flex items-center gap-4">
-              <a
-                href="https://github.com/Laksharajjha/fluxd"
-                target="_blank"
-                rel="noreferrer"
-                className="text-[#A1A1AA] transition-colors hover:text-[#F5B700]"
-              >
-                github.com/Laksharajjha/fluxd
-              </a>
-              <a href="#top" className="text-[#71717A] transition-colors hover:text-[#F4F4F6]">
-                Back to top
-              </a>
+            <div className="border-t border-[#222226]/70 pt-3 text-[11px] text-[#52525B]">
+              Redis, RabbitMQ, and PostgreSQL are trademarks of their respective owners; fluxd is an
+              independent educational/systems project.
             </div>
           </div>
         </footer>
