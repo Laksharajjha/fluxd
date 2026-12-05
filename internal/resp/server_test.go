@@ -54,3 +54,7 @@ func (m *mockHandler) QueryDoc(table, field, value string) ([][]byte, error) {
 	m.calls.Add(1)
 	return m.c.QueryDoc(table, field, value)
 }
+func (m *mockHandler) CountDoc(table string) int {
+	m.calls.Add(1)
+	return m.c.CountDoc(table)
+}
