@@ -38,6 +38,7 @@ package docstore
 import (
 	"sync"
 
+	"github.com/Laksharajjha/fluxd/internal/wal"
 )
 
 // Table is one namespace of documents with its own lock and indexes.
@@ -46,4 +47,11 @@ type Table struct {
 	docs    map[string][]byte                    // docID -> raw JSON bytes (safe copy)
 	parsed  map[string]map[string]any            // docID -> field -> parsed scalar value
 	indexes map[string]map[string]map[string]struct{} // field -> canonicalValue -> set of docIDs
+}
+
+// DocStore manages named tables backed by a shared WAL.
+type DocStore struct {
+	mu    sync.RWMutex // guards tables map
+	tables map[string]*Table
+	wal   *wal.WAL
 }
