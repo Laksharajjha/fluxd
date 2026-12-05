@@ -1,7 +1,10 @@
 package resp
 
 import (
+	"bufio"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -108,5 +111,38 @@ func TestRESPSingleCommandNoStall(t *testing.T) {
 		if err != nil || resp != "+OK" {
 			t.Fatalf("SET #%d = %q, %v; want +OK", i, resp, err)
 		}
+	}
+}
+
+// TestRESPHalfCloseFlushesPipeline sends a pipeline and immediately
+// half-closes the write side.  The server hits EOF while replies are still
+// buffered; they must be flushed before the connection closes.
+func TestRESPHalfCloseFlushesPipeline(t *testing.T) {
+	srv := startTestServer(t)
+	c, err := net.Dial("tcp", srv.Addr())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	const n = 50
+	var sb strings.Builder
+	for i := 0; i < n; i++ {
+		sb.WriteString(encodeCmd("PING"))
+	}
+	if _, err := c.Write([]byte(sb.String())); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := c.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatalf("CloseWrite: %v", err)
+	}
+
+	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	all, err := io.ReadAll(bufio.NewReader(c))
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if got := strings.Count(string(all), "+PONG\r\n"); got != n {
+		t.Fatalf("got %d PONGs after half-close; want %d", got, n)
 	}
 }
