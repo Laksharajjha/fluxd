@@ -59,3 +59,6 @@ const headerSize = 4
 
 // opTypeSize is the 1-byte operation discriminator.
 const opTypeSize = 1
+
+// crcSize is the 4-byte trailing checksum.
+const crcSize = 4
