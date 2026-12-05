@@ -58,3 +58,7 @@ func (m *mockHandler) CountDoc(table string) int {
 	m.calls.Add(1)
 	return m.c.CountDoc(table)
 }
+func (m *mockHandler) PublishQueue(queue string, payload []byte) (string, error) {
+	m.calls.Add(1)
+	return m.c.PublishQueue(queue, payload)
+}
