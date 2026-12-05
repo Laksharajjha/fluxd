@@ -46,3 +46,7 @@ func (m *mockHandler) PutDoc(table, id string, jsonDoc []byte) error {
 	m.calls.Add(1)
 	return m.c.PutDoc(table, id, jsonDoc)
 }
+func (m *mockHandler) GetDoc(table, id string) ([]byte, bool) {
+	m.calls.Add(1)
+	return m.c.GetDoc(table, id)
+}
