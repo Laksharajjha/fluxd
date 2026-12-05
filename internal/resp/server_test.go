@@ -83,3 +83,6 @@ func (m *mockHandler) ExecOutboxTx(table, docID string, docJSON []byte, invalida
 	m.calls.Add(1)
 	return m.c.ExecOutboxTx(table, docID, docJSON, invalidateCacheKey, publishQueue, eventPayload)
 }
+func (m *mockHandler) Stats() map[string]uint64 {
+	return m.c.Stats()
+}
