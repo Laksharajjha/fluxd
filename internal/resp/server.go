@@ -1,0 +1,52 @@
+// Package resp implements fluxd's native Redis (RESP2) wire protocol TCP
+// server.
+//
+// It speaks RESP2 over TCP, supports pipelined commands, and dispatches to
+// the unified Coordinator.  All command names are case-insensitive.
+//
+// RESP2 framing
+//
+//   * Client → server: arrays of bulk strings:
+//     *<count>\r\n$<len>\r\n<data>\r\n...
+//
+//   * Server → client:
+//     +OK\r\n              simple string
+//     -ERR message\r\n     error
+//     :<n>\r\n             integer
+//     $<len>\r\n<data>\r\n bulk string ($-1\r\n = null)
+//     *<count>\r\n...      array
+//
+// Pipelining
+//
+//   * The server reads complete RESP2 arrays from a bufio.Reader, executes
+//     each command, and writes responses to a bufio.Writer.  Multiple
+//     commands can be sent on one connection without waiting for responses
+//     (pipelining); responses are written in order and flushed only once the
+//     read buffer is drained (or the write buffer fills), so a pipelined
+//     batch costs one write(2) while a lone command is still flushed
+//     immediately.
+//
+// Concurrency
+//
+//   * Each connection runs in its own goroutine.  Command handlers delegate
+//     to the Coordinator, which manages its own locking.  No connection-level
+//     state is shared.
+//
+// Systems design notes
+//
+//   * RESP2 was chosen because it is trivial to parse (length-prefixed),
+//     widely understood (redis-cli, redis-py, memtier_benchmark), and has
+//     minimal per-command overhead — critical for the 1M+ ops/sec target.
+//
+//   * Buffered reads/writes reduce syscall frequency by ~10-100x compared
+//     to per-message read(2)/write(2), matching the WAL's group-commit
+//     philosophy.
+//
+//   * Command dispatch is synchronous per connection: a slow command blocks
+//     only that connection, not the whole server.  For higher throughput,
+//     run multiple fluxd instances behind a load balancer.
+package resp
+
+import (
+
+)
