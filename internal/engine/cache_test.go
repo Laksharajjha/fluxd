@@ -91,3 +91,59 @@ func TestCacheSetGetDelIncr(t *testing.T) {
 		}
 	}
 }
+
+// TestCacheTTLExpiryAndRecovery verifies lazy live TTL expiration and that
+// expired keys are skipped on WAL replay while unexpired keys survive
+// restart.
+func TestCacheTTLExpiryAndRecovery(t *testing.T) {
+	path := tempCachePath(t)
+
+	c1, err := NewShardedCache(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewShardedCache: %v", err)
+	}
+
+	// Long-lived key must survive restart.
+	if err := c1.Set("live", []byte("survivor"), time.Hour); err != nil {
+		c1.Close()
+		t.Fatalf("Set(live): %v", err)
+	}
+
+	// Short-lived key: expires while c1 is still open.
+	if err := c1.Set("soon", []byte("ephemeral"), 50*time.Millisecond); err != nil {
+		c1.Close()
+		t.Fatalf("Set(soon): %v", err)
+	}
+
+	// Wait for live expiry.
+	time.Sleep(120 * time.Millisecond)
+
+	// Lazy expiry: Get on an expired key returns nil,false.
+	if got, ok := c1.Get("soon"); ok {
+		t.Fatalf("Get(soon) after TTL = %q, %v; want nil, false", got, ok)
+	}
+	if got, ok := c1.Get("live"); !ok || !bytes.Equal(got, []byte("survivor")) {
+		t.Fatalf("Get(live) = %q, %v; want %q, true", got, ok, []byte("survivor"))
+	}
+
+	if err := c1.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen: WAL replay restores unexpired keys and skips expired ones.
+	c2, err := NewShardedCache(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen NewShardedCache: %v", err)
+	}
+	defer c2.Close()
+
+	got, ok := c2.Get("live")
+	if !ok || !bytes.Equal(got, []byte("survivor")) {
+		t.Fatalf("recovered Get(live) = %q, %v; want %q, true", got, ok, []byte("survivor"))
+	}
+
+	// The expired key must be skipped during replay (expiresAt in the past).
+	if _, ok := c2.Get("soon"); ok {
+		t.Fatal("recovered Get(soon) should be false (expired key skipped on replay)")
+	}
+}
