@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,5 +216,89 @@ func TestBrokerWALRecovery(t *testing.T) {
 		if err := b2.Ack("orders", msg.ID); err != nil {
 			t.Fatalf("Ack: %v", err)
 		}
+	}
+}
+
+// TestBrokerConcurrentPublishConsume runs concurrent producers and consumers
+// with -race, verifying no data loss or corruption.
+func TestBrokerConcurrentPublishConsume(t *testing.T) {
+	path := tempBrokerPath(t)
+	b, err := NewBroker(path, 1*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewBroker: %v", err)
+	}
+
+	const (
+		producers = 16
+		consumers = 16
+		perProd   = 500
+	)
+
+	var wg sync.WaitGroup
+	var published atomic.Int32
+	var errCount atomic.Int32
+
+	// Producers.
+	for p := 0; p < producers; p++ {
+		wg.Add(1)
+		go func(p int) {
+			defer wg.Done()
+			for i := 0; i < perProd; i++ {
+				payload := []byte(fmt.Sprintf("p%d-%d", p, i))
+				if _, err := b.Publish("orders", payload); err != nil {
+					errCount.Add(1)
+					return
+				}
+				published.Add(1)
+			}
+		}(p)
+	}
+
+	// Consumers.
+	var consumed atomic.Int32
+	for c := 0; c < consumers; c++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				msg, ok := b.Consume("orders", 100*time.Millisecond)
+				if !ok || msg == nil {
+					return
+				}
+				if err := b.Ack("orders", msg.ID); err != nil {
+					errCount.Add(1)
+					return
+				}
+				consumed.Add(1)
+			}
+		}()
+	}
+
+	wg.Wait()
+	// Give consumers a moment to drain remaining messages.
+	time.Sleep(100 * time.Millisecond)
+
+	// Drain any remaining.
+	for {
+		msg, ok := b.Consume("orders", 10*time.Millisecond)
+		if !ok || msg == nil {
+			break
+		}
+		b.Ack("orders", msg.ID)
+		consumed.Add(1)
+	}
+
+	if err := b.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	if errCount.Load() != 0 {
+		t.Fatalf("%d errors during concurrent operations", errCount.Load())
+	}
+	if published.Load() != int32(producers*perProd) {
+		t.Fatalf("published = %d; want %d", published.Load(), producers*perProd)
+	}
+	if consumed.Load() != int32(producers*perProd) {
+		t.Fatalf("consumed = %d; want %d", consumed.Load(), producers*perProd)
 	}
 }
