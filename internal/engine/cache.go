@@ -38,5 +38,20 @@
 package engine
 
 import (
+	"time"
 
+)
+
+const (
+	// numShards is the number of independent lock-striped shards.
+	numShards = 16
+
+	// shardMask is numShards - 1, used with fnv32a(key) to pick a shard.
+	shardMask = numShards - 1 // 0x0F
+
+	// reaperInterval is how often the background TTL reaper runs.
+	reaperInterval = 100 * time.Millisecond
+
+	// reaperSample is the maximum number of keys sampled per shard per run.
+	reaperSample = 20
 )
