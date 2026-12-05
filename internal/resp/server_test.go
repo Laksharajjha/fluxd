@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -134,4 +135,39 @@ func (rc *respConn) readResponse() (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// readBulk reads a complete bulk string response ($<len>\r\n<data>\r\n)
+// starting from the header line.
+func (rc *respConn) readBulk() (string, error) {
+	header, err := rc.readResponse()
+	if err != nil {
+		return "", err
+	}
+	if header == "$-1" {
+		return "", nil
+	}
+	n, err := strconv.Atoi(header[1:])
+	if err != nil {
+		return "", err
+	}
+	data := make([]byte, n)
+	if _, err := ioReadFull(rc.reader, data); err != nil {
+		return "", err
+	}
+	// consume \r\n
+	rc.reader.ReadString('\n')
+	return string(data), nil
+}
+
+func ioReadFull(r *bufio.Reader, buf []byte) (int, error) {
+	total := 0
+	for total < len(buf) {
+		n, err := r.Read(buf[total:])
+		total += n
+		if err != nil {
+			return total, err
+		}
+	}
+	return total, nil
 }
