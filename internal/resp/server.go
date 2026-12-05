@@ -100,3 +100,8 @@ func NewServer(addr string, handler CommandHandler) (*Server, error) {
 		done:     make(chan struct{}),
 	}, nil
 }
+
+// Addr returns the listener's address.
+func (s *Server) Addr() string {
+	return s.listener.Addr().String()
+}
