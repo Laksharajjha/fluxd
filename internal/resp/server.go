@@ -86,3 +86,17 @@ type Server struct {
 	done     chan struct{}
 	once     sync.Once
 }
+
+// NewServer creates a RESP2 server listening on addr.
+func NewServer(addr string, handler CommandHandler) (*Server, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{
+		handler:  handler,
+		addr:     addr,
+		listener: ln,
+		done:     make(chan struct{}),
+	}, nil
+}
