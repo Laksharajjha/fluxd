@@ -36,5 +36,14 @@
 package docstore
 
 import (
+	"sync"
 
 )
+
+// Table is one namespace of documents with its own lock and indexes.
+type Table struct {
+	mu      sync.RWMutex
+	docs    map[string][]byte                    // docID -> raw JSON bytes (safe copy)
+	parsed  map[string]map[string]any            // docID -> field -> parsed scalar value
+	indexes map[string]map[string]map[string]struct{} // field -> canonicalValue -> set of docIDs
+}
