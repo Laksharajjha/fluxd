@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Laksharajjha/fluxd/internal/broker"
 	"github.com/Laksharajjha/fluxd/internal/tx"
 )
 
@@ -61,4 +62,12 @@ func (m *mockHandler) CountDoc(table string) int {
 func (m *mockHandler) PublishQueue(queue string, payload []byte) (string, error) {
 	m.calls.Add(1)
 	return m.c.PublishQueue(queue, payload)
+}
+func (m *mockHandler) ConsumeQueue(queue string, visibilityTimeout time.Duration) (*broker.Message, bool) {
+	m.calls.Add(1)
+	msg, ok := m.c.ConsumeQueue(queue, visibilityTimeout)
+	if !ok || msg == nil {
+		return nil, false
+	}
+	return msg, true
 }
