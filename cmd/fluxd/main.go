@@ -22,3 +22,21 @@ package main
 import (
 
 )
+
+// statsJSON is the shape returned by GET /api/stats.
+type statsJSON struct {
+	Total   uint64            `json:"total"`
+	Cache   uint64            `json:"cache"`
+	DB      uint64            `json:"db"`
+	Queue   uint64            `json:"queue"`
+	Tx      uint64            `json:"tx"`
+	WALSize int64             `json:"wal_size"`
+	Tables  map[string]int    `json:"tables"`
+	Queues  map[string]queueStats `json:"queues"`
+}
+
+type queueStats struct {
+	Ready   int `json:"ready"`
+	Inflight int `json:"inflight"`
+	DLQ     int `json:"dlq"`
+}
