@@ -56,3 +56,6 @@ var ErrFrameTooLarge = errors.New("frame too large: exceeds maxFrameSize")
 
 // headerSize is the fixed 4-byte length prefix of every frame.
 const headerSize = 4
+
+// opTypeSize is the 1-byte operation discriminator.
+const opTypeSize = 1
