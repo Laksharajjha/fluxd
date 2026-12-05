@@ -75,3 +75,7 @@ func (m *mockHandler) AckQueue(queue, msgID string) error {
 	m.calls.Add(1)
 	return m.c.AckQueue(queue, msgID)
 }
+func (m *mockHandler) NackQueue(queue, msgID string) error {
+	m.calls.Add(1)
+	return m.c.NackQueue(queue, msgID)
+}
