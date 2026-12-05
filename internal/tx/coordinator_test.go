@@ -136,3 +136,40 @@ func TestCoordinatorCounters(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+// TestCoordinatorRecoveryIndividualOps verifies that standalone cache/doc
+// operations (not through ExecOutboxTx) are also recovered on restart.
+func TestCoordinatorRecoveryIndividualOps(t *testing.T) {
+	path := tempCoordinatorPath(t)
+	c, err := OpenCoordinator(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("OpenCoordinator: %v", err)
+	}
+
+	if err := c.SetCache("persist", []byte("forever"), time.Hour); err != nil {
+		c.Close()
+		t.Fatalf("SetCache: %v", err)
+	}
+	if err := c.PutDoc("catalog", "item-1", []byte(`{"sku":"ABC"}`)); err != nil {
+		c.Close()
+		t.Fatalf("PutDoc: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	c2, err := OpenCoordinator(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen OpenCoordinator: %v", err)
+	}
+	defer c2.Close()
+
+	got, ok := c2.GetCache("persist")
+	if !ok || !bytes.Equal(got, []byte("forever")) {
+		t.Fatalf("recovered GetCache persist = %q, %v; want forever, true", got, ok)
+	}
+	got2, ok := c2.GetDoc("catalog", "item-1")
+	if !ok || string(got2) != `{"sku":"ABC"}` {
+		t.Fatalf("recovered GetDoc item-1 = %q, %v; want ABC doc, true", got2, ok)
+	}
+}
