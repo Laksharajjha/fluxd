@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>fluxd — Unified Database, Broker &amp; Cache Console</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0B0B0B;
+    color: #E8E8E8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    background: #141414;
+    border-bottom: 1px solid #2A2A2A;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .brand {
+    color: #F5B700;
+    font-weight: bold;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+  }
+  .brand span { color: #E8E8E8; font-weight: normal; }
+  .status {
+    margin-left: auto;
+    font-size: 11px;
+    color: #888;
+  }
+  .status.ok { color: #4DAF4C; }
+  .status.err { color: #E85656; }
+  main {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    grid-template-rows: 1fr 200px;
+    gap: 16px;
+    padding: 16px;
+    height: calc(100vh - 52px);
+  }
+  .panel {
+    background: #141414;
+    border: 1px solid #2A2A2A;
+    border-radius: 6px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel h2 {
+    color: #F5B700;
+    font-size: 13px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+  }
+  .stat .label { font-size: 10px; color: #888; margin-bottom: 2px; }
+  .stat .value { font-size: 18px; color: #E8E8E8; font-variant-numeric: tabular-nums; }
+  .stat .value.gold { color: #F5B700; }
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    font-size: 11px;
+    color: #B0B0B0;
+    border-top: 1px solid #2A2A2A;
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .log .entry { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #1A1A1A; }
+  .log .ts { color: #666; margin-right: 6px; }
+  .log .cmd { color: #F5B700; font-weight: bold; }
+  .log .ok { color: #4DAF4C; }
+  .log .err { color: #E85656; }
+  .exec-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .exec-input {
+    display: flex;
+    gap: 8px;
+  }
+  input[type="text"] {
+    background: #0A0A0A;
+    border: 1px solid #2A2A2A;
+    color: #E8E8E8;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    flex: 1;
+  }
+  input[type="text"]:focus {
+    outline: none;
+    border-color: #F5B700;
+  }
+  button {
+    background: #F5B700;
+    color: #0A0A0A;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button:hover { background: #E8A800; }
+  button:active { background: #C89000; }
+  button.secondary {
+    background: #1A1A1A;
+    color: #E8E8E8;
+    border: 1px solid #2A2A2A;
+  }
+  button.secondary:hover { background: #242424; }
+  .quick-cmds {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .quick-cmds button {
+    font-size: 10px;
+    padding: 4px 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  th { text-align: left; color: #888; font-size: 10px; padding: 4px 0; }
+  td { padding: 6px 0; border-bottom: 1px solid #1A1A1A; }
+  tr:hover td { background: #1A1A1A; }
+  .mono { font-family: inherit; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">fluxd<span>d</span></div>
+  <div class="status ok" id="status">● connected</div>
+</header>
+<main>
+  <div class="panel">
+    <h2>Live Stats</h2>
+    <div class="stats-grid" id="stats">
+      <div class="stat"><div class="label">Total Ops</div><div class="value" id="stat-total">0</div></div>
+      <div class="stat"><div class="label">Cache Ops</div><div class="value" id="stat-cache">0</div></div>
+      <div class="stat"><div class="label">DB Ops</div><div class="value" id="stat-db">0</div></div>
+      <div class="stat"><div class="label">Queue Ops</div><div class="value" id="stat-queue">0</div></div>
+      <div class="stat"><div class="label">Tx Ops</div><div class="value gold" id="stat-tx">0</div></div>
+      <div class="stat"><div class="label">WAL Size</div><div class="value" id="stat-wal">0 B</div></div>
+    </div>
+    <div class="log" id="log">
+      <div class="entry"><span class="ts">[boot]</span> <span class="ok">fluxd console ready</span></div>
+    </div>
+  </div>
+  <div class="panel exec-panel" style="grid-column: 1 / -1;">
+    <h2>Command Executor</h2>
+    <div class="exec-input">
+      <input type="text" id="cmd" placeholder="e.g. PING / SET key val / DB.PUT table id json / TX.EXEC ..." autocomplete="off">
+      <button id="send">Execute</button>
+    </div>
+    <div class="quick-cmds">
+      <button onclick="fillCmd('PING')">PING</button>
+      <button onclick="fillCmd('INFO')">INFO</button>
+      <button onclick="fillCmd('SET mykey hello')">SET</button>
+      <button onclick="fillCmd('GET mykey')">GET</button>
+      <button onclick="fillCmd('DB.PUT orders ord_1 {\"status\":\"pending\"}')">DB.PUT</button>
+      <button onclick="fillCmd('DB.QUERY orders status pending')">DB.QUERY</button>
+      <button onclick="fillCmd('Q.PUB orders hello')">Q.PUB</button>
+      <button onclick="fillCmd('Q.CONSUME orders 5000')">Q.CONSUME</button>
+      <button onclick="fillCmd('TX.EXEC orders doc_1 {\"id\":\"doc_1\"} cache:doc_1 events {\"e\":1}')">TX.EXEC</button>
+    </div>
+    <div class="log" id="execLog"></div>
+  </div>
+</main>
+<script>
+  const base = window.location.origin;
+  const cmdInput = document.getElementById('cmd');
+  const execLog = document.getElementById('execLog');
+  const statusEl = document.getElementById('status');
+
+  function fillCmd(s) { cmdInput.value = s; cmdInput.focus(); }
+
+  function log(el, msg, type) {
+    const d = document.createElement('div');
+    d.className = 'entry';
+    const ts = new Date().toLocaleTimeString();
+    d.innerHTML = `<span class="ts">[${ts}]</span> <span class="${type || 'ok'}">${escapeHtml(msg)}</span>`;
+    el.prepend(d);
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
+  }
+
+  async function fetchStats() {
+    try {
+      const r = await fetch(base + '/api/stats');
+      if (!r.ok) throw new Error('stats failed');
+      const s = await r.json();
+      document.getElementById('stat-total').textContent = s.total || 0;
+      document.getElementById('stat-cache').textContent = s.cache || 0;
+      document.getElementById('stat-db').textContent = s.db || 0;
+      document.getElementById('stat-queue').textContent = s.queue || 0;
+      document.getElementById('stat-tx').textContent = s.tx || 0;
+      document.getElementById('stat-wal').textContent = (s.wal_size || 0) + ' B';
+      statusEl.className = 'status ok';
+      statusEl.textContent = '● connected';
+    } catch (e) {
+      statusEl.className = 'status err';
+      statusEl.textContent = '● disconnected';
+    }
+  }
+
+  async function execCommand() {
+    const text = cmdInput.value.trim();
+    if (!text) return;
+    const parts = text.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return;
+
+    // Build RESP2 array
+    let resp = '*' + parts.length + '\r\n';
+    for (const p of parts) {
+      resp += '$' + Buffer.byteLength(p) + '\r\n' + p + '\r\n';
+    }
+
+    try {
+      const r = await fetch(base + '/api/exec', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-resp' },
+        body: resp
+      });
+      const result = await r.text();
+      log(execLog, '> ' + text, 'cmd');
+      log(execLog, result, r.ok ? 'ok' : 'err');
+      cmdInput.value = '';
+    } catch (e) {
+      log(execLog, 'ERROR: ' + e.message, 'err');
+    }
+  }
+
+  document.getElementById('send').addEventListener('click', execCommand);
+  cmdInput.addEventListener('keypress', e => { if (e.key === 'Enter') execCommand(); });
+
+  setInterval(fetchStats, 500);
+  fetchStats();
+</script>
+</body>
+</html>
