@@ -263,3 +263,19 @@ func (w *WAL) flusher(interval time.Duration) {
 		}
 	}
 }
+
+// Close stops the background flusher, flushes remaining buffered bytes,
+// syncs to disk, and closes the file.  Safe to call multiple times.
+func (w *WAL) Close() error {
+	w.once.Do(func() {
+		close(w.done)
+
+		w.mu.Lock()
+		w.closed = true
+		_ = w.buf.Flush()
+		_ = w.file.Sync()
+		_ = w.file.Close()
+		w.mu.Unlock()
+	})
+	return nil
+}
