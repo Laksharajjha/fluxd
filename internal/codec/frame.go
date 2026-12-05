@@ -18,4 +18,7 @@ import (
 // frame.  It is enforced in Decode before any heap allocation, so a torn or
 // partially-crashed write that garbage-fills the 4-byte length header cannot
 // cause an out-of-memory kill by advertising an absurd payload size.
-const maxFrameSize = 16 * 1024 * 1024
+const maxFrameSize = 16 * 1024 * 1024 // 16 MB
+
+// OpType identifies the logical operation carried inside a frame payload.
+type OpType uint8
