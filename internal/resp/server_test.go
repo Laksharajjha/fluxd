@@ -1,6 +1,8 @@
 package resp
 
 import (
+	"bufio"
+	"net"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -85,4 +87,11 @@ func (m *mockHandler) ExecOutboxTx(table, docID string, docJSON []byte, invalida
 }
 func (m *mockHandler) Stats() map[string]uint64 {
 	return m.c.Stats()
+}
+
+// respConn wraps a net.Conn with RESP2 read/write helpers.
+type respConn struct {
+	conn   net.Conn
+	reader *bufio.Reader
+	writer *bufio.Writer
 }
