@@ -279,3 +279,11 @@ func (w *WAL) Close() error {
 	})
 	return nil
 }
+
+// SetSyncOnFlush enables or disables fsync on every background flush.  Must be
+// called before appends begin for the setting to take effect.
+func (w *WAL) SetSyncOnFlush(enabled bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.syncOnFlush = enabled
+}
