@@ -34,5 +34,32 @@
 package tx
 
 import (
+	"sync"
+	"sync/atomic"
 
+	"github.com/Laksharajjha/fluxd/internal/broker"
+	"github.com/Laksharajjha/fluxd/internal/docstore"
+	"github.com/Laksharajjha/fluxd/internal/engine"
+	"github.com/Laksharajjha/fluxd/internal/wal"
 )
+
+// Coordinator wires together WAL, cache, docstore, and broker with atomic
+// outbox support and lock-free operation counters.
+type Coordinator struct {
+	mu   sync.Mutex
+	wal  *wal.WAL
+	cache *engine.ShardedCache
+	docs *docstore.DocStore
+	broker *broker.Broker
+
+	// Lock-free operation counters.
+	totalOps   atomic.Uint64
+	cacheOps   atomic.Uint64
+	dbOps      atomic.Uint64
+	queueOps   atomic.Uint64
+	txOps      atomic.Uint64
+
+	done   chan struct{}
+	once   sync.Once
+	closed bool
+}
