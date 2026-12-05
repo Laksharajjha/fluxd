@@ -48,3 +48,8 @@ type Record = Frame
 // [OpType + Payload] bytes, i.e. the frame was written incompletely or a bit
 // flipped in transit / on disk.
 var ErrCorruptFrame = errors.New("corrupt frame: crc32 mismatch")
+
+// ErrFrameTooLarge is returned by Decode when the length header advertises a
+// payload larger than maxFrameSize.  This guards against OOM from torn crash
+// writes that corrupt the length field.
+var ErrFrameTooLarge = errors.New("frame too large: exceeds maxFrameSize")
