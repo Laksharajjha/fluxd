@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Laksharajjha/fluxd/internal/codec"
 )
 
 func tempBrokerPath(t *testing.T) string {
@@ -300,5 +301,42 @@ func TestBrokerConcurrentPublishConsume(t *testing.T) {
 	}
 	if consumed.Load() != int32(producers*perProd) {
 		t.Fatalf("consumed = %d; want %d", consumed.Load(), producers*perProd)
+	}
+}
+
+// TestBrokerCodecIntegration verifies that OpQueuePub/OpQueueAck records
+// encode/decode correctly through the codec layer.
+func TestBrokerCodecIntegration(t *testing.T) {
+	// OpQueuePub round-trip.
+	pubRec := codec.Record{
+		OpType:  codec.OpQueuePub,
+		Payload: encodeQueuePubPayload("orders", []byte("hello")),
+	}
+	encoded := codec.Encode(pubRec)
+	decoded, err := codec.Decode(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if decoded.OpType != codec.OpQueuePub {
+		t.Fatalf("OpType = %#x; want %#x", decoded.OpType, codec.OpQueuePub)
+	}
+	queue, payload, ok := decodeQueuePubPayload(decoded.Payload)
+	if !ok || queue != "orders" || !bytes.Equal(payload, []byte("hello")) {
+		t.Fatalf("decodeQueuePubPayload = %q, %q, %v; want orders, hello, true", queue, payload, ok)
+	}
+
+	// OpQueueAck round-trip.
+	ackRec := codec.Record{
+		OpType:  codec.OpQueueAck,
+		Payload: encodeQueueAckPayload("orders", "msg-abc"),
+	}
+	encoded = codec.Encode(ackRec)
+	decoded, err = codec.Decode(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	q, id, ok := decodeQueueAckPayload(decoded.Payload)
+	if !ok || q != "orders" || id != "msg-abc" {
+		t.Fatalf("decodeQueueAckPayload = %q, %q, %v; want orders, msg-abc, true", q, id, ok)
 	}
 }
