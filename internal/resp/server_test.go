@@ -34,3 +34,7 @@ func (m *mockHandler) GetCache(key string) ([]byte, bool) {
 	m.calls.Add(1)
 	return m.c.GetCache(key)
 }
+func (m *mockHandler) DelCache(key string) error {
+	m.calls.Add(1)
+	return m.c.DelCache(key)
+}
