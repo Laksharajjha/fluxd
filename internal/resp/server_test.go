@@ -247,3 +247,74 @@ func TestRESPConfigGet(t *testing.T) {
 		}
 	}
 }
+
+// TestRESPSetGetDelIncr verifies cache commands over RESP2.
+func TestRESPSetGetDelIncr(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	// SET
+	resp, err := conn.sendAndReadSimple("SET", "mykey", "myval")
+	if err != nil {
+		t.Fatalf("SET: %v", err)
+	}
+	if resp != "+OK" {
+		t.Fatalf("SET = %q; want +OK", resp)
+	}
+
+	// GET
+	if err := conn.sendCommand("GET", "mykey"); err != nil {
+		t.Fatalf("GET send: %v", err)
+	}
+	val, err := conn.readBulk()
+	if err != nil {
+		t.Fatalf("GET bulk: %v", err)
+	}
+	if val != "myval" {
+		t.Fatalf("GET bulk = %q; want myval", val)
+	}
+
+	// GET missing
+	if err := conn.sendCommand("GET", "missing"); err != nil {
+		t.Fatalf("GET missing send: %v", err)
+	}
+	val, err = conn.readBulk()
+	if err != nil {
+		t.Fatalf("GET missing bulk: %v", err)
+	}
+	if val != "" {
+		t.Fatalf("GET missing bulk = %q; want empty (null)", val)
+	}
+
+	// INCR
+	if err := conn.sendCommand("INCR", "counter"); err != nil {
+		t.Fatalf("INCR send: %v", err)
+	}
+	resp, err = conn.readResponse()
+	if err != nil {
+		t.Fatalf("INCR: %v", err)
+	}
+	if resp != ":1" {
+		t.Fatalf("INCR = %q; want :1", resp)
+	}
+
+	// DEL
+	if err := conn.sendCommand("DEL", "mykey"); err != nil {
+		t.Fatalf("DEL send: %v", err)
+	}
+	resp, err = conn.readResponse()
+	if err != nil {
+		t.Fatalf("DEL: %v", err)
+	}
+	if resp != ":1" {
+		t.Fatalf("DEL = %q; want :1", resp)
+	}
+}
