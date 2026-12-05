@@ -41,6 +41,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Laksharajjha/fluxd/internal/wal"
 )
 
 const (
@@ -67,4 +68,14 @@ type cacheEntry struct {
 type shard struct {
 	mu   sync.RWMutex
 	items map[string]cacheEntry
+}
+
+// ShardedCache is the 16-shard partitioned cache engine backed by a WAL.
+type ShardedCache struct {
+	shards [numShards]shard
+	wal    *wal.WAL
+
+	// done is closed by Close to stop the background reaper goroutine.
+	done chan struct{}
+	once sync.Once
 }
