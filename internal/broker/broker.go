@@ -48,7 +48,9 @@ package broker
 
 import (
 	"sync"
+	"sync/atomic"
 
+	"github.com/Laksharajjha/fluxd/internal/wal"
 )
 
 // maxAttempts is the number of delivery attempts before a message is moved
@@ -70,4 +72,17 @@ type Queue struct {
 	ready   []*Message
 	inflight map[string]*Message // msgID -> message
 	dlq     []*Message
+}
+
+// Broker manages named queues backed by a shared WAL.
+type Broker struct {
+	mu      sync.Mutex
+	queues  map[string]*Queue
+	wal     *wal.WAL
+	counter atomic.Uint64 // for unique message IDs
+
+	// reaper controls the background lease-reaper goroutine.
+	done   chan struct{}
+	once   sync.Once
+	closed bool
 }
