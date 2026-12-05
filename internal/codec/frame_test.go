@@ -2,6 +2,7 @@ package codec
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"testing"
@@ -114,5 +115,35 @@ func TestFrameTornWrite(t *testing.T) {
 		}
 	} else {
 		t.Fatal("empty stream: expected io.EOF, got nil")
+	}
+}
+
+// TestFrameOversizedHeader verifies that a garbage length header larger than
+// maxFrameSize returns ErrFrameTooLarge before any large allocation.
+func TestFrameOversizedHeader(t *testing.T) {
+	// Advertise maxFrameSize + 1 payload bytes.
+	hdr := make([]byte, headerSize)
+	binary.LittleEndian.PutUint32(hdr, maxFrameSize+1)
+	reader := bytes.NewReader(hdr)
+
+	if _, err := Decode(reader); err != nil {
+		if !errors.Is(err, ErrFrameTooLarge) {
+			t.Fatalf("expected ErrFrameTooLarge, got %v", err)
+		}
+	} else {
+		t.Fatal("expected ErrFrameTooLarge, got nil")
+	}
+
+	// Exactly maxFrameSize is allowed (header only; no payload follows, so
+	// the subsequent payload read will return io.ErrUnexpectedEOF).
+	hdr = make([]byte, headerSize)
+	binary.LittleEndian.PutUint32(hdr, maxFrameSize)
+	reader = bytes.NewReader(hdr)
+	if _, err := Decode(reader); err != nil {
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("maxFrameSize header with no payload: expected io.ErrUnexpectedEOF, got %v", err)
+		}
+	} else {
+		t.Fatal("maxFrameSize header with no payload: expected io.ErrUnexpectedEOF, got nil")
 	}
 }
