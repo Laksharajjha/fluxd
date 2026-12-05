@@ -94,3 +94,19 @@ func TestRESPFragmentedCommand(t *testing.T) {
 		t.Fatalf("fragmented PING = %q, %v; want +PONG", resp, err)
 	}
 }
+
+// TestRESPSingleCommandNoStall verifies a lone non-pipelined command (the
+// redis-cli pattern) gets its reply without the client sending anything else.
+func TestRESPSingleCommandNoStall(t *testing.T) {
+	srv := startTestServer(t)
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	for i := 0; i < 3; i++ {
+		_ = conn.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		resp, err := conn.sendAndReadSimple("SET", "solo", "v")
+		if err != nil || resp != "+OK" {
+			t.Fatalf("SET #%d = %q, %v; want +OK", i, resp, err)
+		}
+	}
+}
