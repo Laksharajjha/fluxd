@@ -48,6 +48,8 @@
 package resp
 
 import (
+	"net"
+	"sync"
 	"time"
 
 	"github.com/Laksharajjha/fluxd/internal/broker"
@@ -74,4 +76,13 @@ type CommandHandler interface {
 	NackQueue(queue, msgID string) error
 	ExecOutboxTx(table, docID string, docJSON []byte, invalidateCacheKey, publishQueue string, eventPayload []byte) error
 	Stats() map[string]uint64
+}
+
+// Server is a RESP2 TCP server backed by a CommandHandler.
+type Server struct {
+	handler  CommandHandler
+	addr     string
+	listener net.Listener
+	done     chan struct{}
+	once     sync.Once
 }
