@@ -79,3 +79,7 @@ func (m *mockHandler) NackQueue(queue, msgID string) error {
 	m.calls.Add(1)
 	return m.c.NackQueue(queue, msgID)
 }
+func (m *mockHandler) ExecOutboxTx(table, docID string, docJSON []byte, invalidateCacheKey, publishQueue string, eventPayload []byte) error {
+	m.calls.Add(1)
+	return m.c.ExecOutboxTx(table, docID, docJSON, invalidateCacheKey, publishQueue, eventPayload)
+}
