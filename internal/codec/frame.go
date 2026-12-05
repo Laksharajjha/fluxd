@@ -22,3 +22,12 @@ const maxFrameSize = 16 * 1024 * 1024 // 16 MB
 
 // OpType identifies the logical operation carried inside a frame payload.
 type OpType uint8
+
+const (
+	OpCacheSet OpType = 0x01 // upsert a key/value into the TTL cache
+	OpCacheDel OpType = 0x02 // delete a key from the TTL cache
+	OpDBPut    OpType = 0x03 // put a key/value into the embedded database
+	OpQueuePub OpType = 0x04 // publish a message to the broker queue
+	OpQueueAck OpType = 0x05 // acknowledge a consumed queue message
+	OpTxCommit OpType = 0x06 // commit a multi-key transaction
+)
