@@ -1,0 +1,11 @@
+# Build outputs
+/bin/
+/fluxd
+/bench
+
+# Runtime data (WAL files)
+/data/
+*.wal
+
+# OS / editor noise
+.DS_Store
