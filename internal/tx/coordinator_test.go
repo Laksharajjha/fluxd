@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -171,5 +173,65 @@ func TestCoordinatorRecoveryIndividualOps(t *testing.T) {
 	got2, ok := c2.GetDoc("catalog", "item-1")
 	if !ok || string(got2) != `{"sku":"ABC"}` {
 		t.Fatalf("recovered GetDoc item-1 = %q, %v; want ABC doc, true", got2, ok)
+	}
+}
+
+// TestCoordinatorConcurrentOutbox runs concurrent ExecOutboxTx calls with
+// -race, verifying all operations survive recovery.
+func TestCoordinatorConcurrentOutbox(t *testing.T) {
+	path := tempCoordinatorPath(t)
+	c, err := OpenCoordinator(path, 1*time.Millisecond)
+	if err != nil {
+		t.Fatalf("OpenCoordinator: %v", err)
+	}
+
+	const (
+		workers = 32
+		perWorker = 500
+	)
+
+	var wg sync.WaitGroup
+	var errCount atomic.Int32
+
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < perWorker; i++ {
+				docID := fmt.Sprintf("w%d-%d", w, i)
+				docJSON := []byte(fmt.Sprintf(`{"worker":%d,"seq":%d}`, w, i))
+				cacheKey := fmt.Sprintf("cache:w%d-%d", w, i)
+				eventPayload := []byte(fmt.Sprintf(`{"w":%d,"s":%d}`, w, i))
+
+				if err := c.ExecOutboxTx("orders", docID, docJSON, cacheKey, "events", eventPayload); err != nil {
+					errCount.Add(1)
+					return
+				}
+			}
+		}(w)
+	}
+
+	wg.Wait()
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	if errCount.Load() != 0 {
+		t.Fatalf("%d errors during concurrent outbox transactions", errCount.Load())
+	}
+
+	// Reopen and verify all documents survived.
+	c2, err := OpenCoordinator(path, 1*time.Millisecond)
+	if err != nil {
+		t.Fatalf("reopen OpenCoordinator: %v", err)
+	}
+	defer c2.Close()
+
+	total := workers * perWorker
+	if got := c2.CountDoc("orders"); got != total {
+		t.Fatalf("recovered CountDoc orders = %d; want %d", got, total)
+	}
+	if got := c2.broker.QueueDepth("events"); got != total {
+		t.Fatalf("recovered QueueDepth events = %d; want %d", got, total)
 	}
 }
