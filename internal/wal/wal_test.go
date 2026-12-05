@@ -311,3 +311,18 @@ func TestWALReplayCallback(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+// TestWALAppendAfterClose verifies Append returns an error after Close.
+func TestWALAppendAfterClose(t *testing.T) {
+	path := tempWALPath(t)
+	w, err := Open(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := w.Append(makeRecord(0, 0)); err == nil {
+		t.Fatal("expected error appending to closed WAL")
+	}
+}
