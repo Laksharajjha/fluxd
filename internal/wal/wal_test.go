@@ -12,3 +12,8 @@ func makeRecord(gi, seq int) codec.Record {
 	payload := []byte(fmt.Sprintf("g%d-%d", gi, seq))
 	return codec.Record{OpType: op, Payload: payload}
 }
+
+// recordKey produces a comparable key for a record (used for set membership).
+func recordKey(rec codec.Record) string {
+	return fmt.Sprintf("%x:%s", byte(rec.OpType), rec.Payload)
+}
