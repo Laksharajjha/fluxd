@@ -179,3 +179,25 @@ func (rc *respConn) sendAndReadSimple(args ...string) (string, error) {
 	}
 	return rc.readResponse()
 }
+
+// TestRESPPing verifies PING → PONG.
+func TestRESPPing(t *testing.T) {
+	h := newMockHandler(t)
+	srv, err := NewServer("127.0.0.1:0", h)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	go srv.Serve()
+	defer srv.Close()
+
+	conn := newRespConn(t, srv.Addr())
+	defer conn.close()
+
+	resp, err := conn.sendAndReadSimple("PING")
+	if err != nil {
+		t.Fatalf("PING: %v", err)
+	}
+	if resp != "+PONG" {
+		t.Fatalf("PING = %q; want +PONG", resp)
+	}
+}
