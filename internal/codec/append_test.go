@@ -35,3 +35,16 @@ func TestAppendEncodeMatchesEncode(t *testing.T) {
 		}
 	}
 }
+
+// TestAppendEncodeNoAlloc verifies AppendEncode does not allocate when the
+// destination has spare capacity.
+func TestAppendEncodeNoAlloc(t *testing.T) {
+	f := Frame{OpType: OpQueuePub, Payload: []byte("payload-bytes")}
+	buf := make([]byte, 0, 256)
+	allocs := testing.AllocsPerRun(1000, func() {
+		buf = AppendEncode(buf[:0], f)
+	})
+	if allocs != 0 {
+		t.Fatalf("AppendEncode allocated %.1f times per run; want 0", allocs)
+	}
+}
