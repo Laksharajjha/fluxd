@@ -71,3 +71,7 @@ func (m *mockHandler) ConsumeQueue(queue string, visibilityTimeout time.Duration
 	}
 	return msg, true
 }
+func (m *mockHandler) AckQueue(queue, msgID string) error {
+	m.calls.Add(1)
+	return m.c.AckQueue(queue, msgID)
+}
