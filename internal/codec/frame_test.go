@@ -3,6 +3,7 @@ package codec
 import (
 	"bytes"
 	"errors"
+	"io"
 	"testing"
 )
 
@@ -85,5 +86,33 @@ func TestFrameSingleBitCorruption(t *testing.T) {
 		}
 	} else {
 		t.Fatal("expected ErrCorruptFrame for CRC bit flip, got nil")
+	}
+}
+
+// TestFrameTornWrite verifies that a stream cut off mid-frame returns
+// io.ErrUnexpectedEOF rather than silently producing a partial frame.
+func TestFrameTornWrite(t *testing.T) {
+	orig := Frame{OpType: OpCacheSet, Payload: []byte("some data")}
+	encoded := Encode(orig)
+
+	// Truncate at every possible byte boundary; each should be unexpected EOF.
+	for cut := 1; cut < len(encoded); cut++ {
+		reader := bytes.NewReader(encoded[:cut])
+		if _, err := Decode(reader); err != nil {
+			if !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("cut at %d: expected io.ErrUnexpectedEOF, got %v", cut, err)
+			}
+		} else {
+			t.Fatalf("cut at %d: expected io.ErrUnexpectedEOF, got nil", cut)
+		}
+	}
+
+	// A completely empty reader must return io.EOF (clean end of stream).
+	if _, err := Decode(bytes.NewReader(nil)); err != nil {
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("empty stream: expected io.EOF, got %v", err)
+		}
+	} else {
+		t.Fatal("empty stream: expected io.EOF, got nil")
 	}
 }
