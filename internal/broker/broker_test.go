@@ -106,3 +106,62 @@ func TestBrokerLeaseTimeoutRedelivery(t *testing.T) {
 		t.Fatalf("Ack: %v", err)
 	}
 }
+
+// TestBrokerNackDLQ verifies that Nack re-queues at front when attempts < 3
+// and moves to DLQ after 3 attempts.
+func TestBrokerNackDLQ(t *testing.T) {
+	path := tempBrokerPath(t)
+	b, err := NewBroker(path, 2*time.Millisecond)
+	if err != nil {
+		t.Fatalf("NewBroker: %v", err)
+	}
+	defer b.Close()
+
+	msgID, err := b.Publish("orders", []byte("nack-test"))
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	// Consume to move the message into inflight (attempts becomes 1).
+	msg, ok := b.Consume("orders", 10*time.Second)
+	if !ok || msg == nil || msg.ID != msgID {
+		t.Fatalf("Consume before Nack: got %+v, ok=%v", msg, ok)
+	}
+	if msg.Attempts != 1 {
+		t.Fatalf("Consume attempts = %d; want 1", msg.Attempts)
+	}
+
+	// Nack #1: re-queued at front, attempts stays 1 (Consume already counted).
+	if err := b.Nack("orders", msgID); err != nil {
+		t.Fatalf("Nack #1: %v", err)
+	}
+	msg, ok = b.Consume("orders", 10*time.Second)
+	if !ok || msg.ID != msgID || msg.Attempts != 2 {
+		t.Fatalf("After Nack #1: got %+v, ok=%v; want attempts=2", msg, ok)
+	}
+
+	// Nack #2: re-queued at front, attempts stays 2.
+	if err := b.Nack("orders", msgID); err != nil {
+		t.Fatalf("Nack #2: %v", err)
+	}
+	msg, ok = b.Consume("orders", 10*time.Second)
+	if !ok || msg.ID != msgID || msg.Attempts != 3 {
+		t.Fatalf("After Nack #2: got %+v, ok=%v; want attempts=3", msg, ok)
+	}
+
+	// Nack #3: attempts=3, moves to DLQ.
+	if err := b.Nack("orders", msgID); err != nil {
+		t.Fatalf("Nack #3: %v", err)
+	}
+	if _, ok := b.Consume("orders", 10*time.Second); ok {
+		t.Fatal("Consume should return false after message moved to DLQ")
+	}
+
+	dlq := b.DLQ("orders")
+	if len(dlq) != 1 || dlq[0].ID != msgID {
+		t.Fatalf("DLQ = %v; want [msgID]", dlq)
+	}
+	if b.DLQCount("orders") != 1 {
+		t.Fatalf("DLQCount = %d; want 1", b.DLQCount("orders"))
+	}
+}
