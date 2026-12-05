@@ -13,3 +13,9 @@ package codec
 
 import (
 )
+
+// maxFrameSize is the largest payload we will ever allocate for a single
+// frame.  It is enforced in Decode before any heap allocation, so a torn or
+// partially-crashed write that garbage-fills the 4-byte length header cannot
+// cause an out-of-memory kill by advertising an absurd payload size.
+const maxFrameSize = 16 * 1024 * 1024
